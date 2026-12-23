@@ -1118,7 +1118,7 @@ const copyContextMenuFormattedMessageBlock = async () => {
     return
   }
 
-  const formattedText = formatSecsSml(text).text
+  const formattedText = formatSecsSml(text, { removeLengthIndicators: true }).text
   if (!formattedText) {
     closeMessageBlockContextMenu()
     ElMessage.warning('当前消息块无法格式化')
