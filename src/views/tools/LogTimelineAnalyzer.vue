@@ -13,15 +13,14 @@
     <div class="flex-1 flex flex-col lg:flex-row gap-2 min-h-0 overflow-y-auto lg:overflow-hidden custom-scrollbar">
         <!-- Left: Rules -->
         <RulesPanel
-        :ceid-match-mode="ceidMatchMode"
+        :sources="ceidExtractors"
         :rules-list="rulesList"
         :sxfy-list="sxfyList"
         :predefine-colors="predefineColors"
         :has-log-content="Boolean(logContent)"
         :export-loading="ruleExportHashing"
         @openCeidImport="importDialogVisible = true"
-        @updateCeidMatchMode="updateCeidMatchMode"
-        @openCustomCeid="openCustomCeidDialog"
+        @openCustomCeid="customCeidDialogVisible = true"
         @openSxFyAdd="openSxFyDialog()"
         @openSxFyEdit="openSxFyDialog($event)"
         @removeRule="removeRule"
@@ -184,7 +183,7 @@
       @save="saveSxFyRule"
     />
 
-    <CustomCeidDialog v-model="customCeidDialogVisible" :form="customCeidRule" @save="saveCustomCeidRule" />
+    <CustomCeidDialog v-model="customCeidDialogVisible" :sources="ceidExtractors" @save="saveSources" />
 
     <ExportFileNameDialog
       v-model="rangeExportDialogVisible"
@@ -239,6 +238,7 @@ import { Bottom, CopyDocument, DArrowLeft, DArrowRight, Delete, DocumentCopy, Do
 import { EditorView, lineNumbers, Decoration } from '@codemirror/view'
 import { Compartment, EditorState, Range, Text } from '@codemirror/state'
 import JSZip from 'jszip'
+import { legacyExtractors, parsePath, readRuleConfig } from './log-timeline/rules'
 import { LOG_TIMELINE_LIMITS } from './log-timeline/config'
 import { buildCommandFileBaseName, buildExportedMatchedBlocks, buildUniqueFileName } from './log-timeline/exporters'
 import { splitLogLines } from './log-timeline/parser'
@@ -254,8 +254,7 @@ import {
   saveRangeExportMachineSettings
 } from './log-timeline/rangeExport'
 import type {
-  CeidMatchMode,
-  CeidMatchRule,
+  CeidExtractor,
   ExportedMatchedBlock,
   LogMessageBlock,
   RuleItem,
@@ -288,9 +287,8 @@ let parseRequestVersion = 0
 
 const importDialogVisible = ref(false)
 const importText = ref('')
-const ceidMatchMode = ref<CeidMatchMode>('S6F11')
+const ceidExtractors = ref(legacyExtractors())
 const customCeidDialogVisible = ref(false)
-const customCeidRule = ref<CeidMatchRule>({ s: 6, f: 11, keyPos: '[0][1]' })
 
 const rulesList = ref<RuleItem[]>([])
 const sxfyList = ref<SxFyRuleItem[]>([
@@ -503,8 +501,7 @@ const createParseWorkerRequest = (currentLogContent: string): LogTimelineWorkerR
     logContent: currentLogContent,
     rulesList: rulesList.value.map(rule => ({ ...rule })),
     sxfyList: sxfyList.value.map(rule => ({ ...rule })),
-    ceidMatchMode: ceidMatchMode.value,
-    customCeidRule: { ...customCeidRule.value }
+    ceidExtractors: ceidExtractors.value.map(source => ({ ...source }))
   }
 }
 
@@ -668,17 +665,6 @@ const logViewerPerformanceHint = computed(() => {
 
 const getTimelineItemKey = (item: TimelineItem) =>
   [item.messageId ?? item.line, item.type, item.ruleId ?? item.ceid].join('|')
-
-const updateCeidMatchMode = (mode: CeidMatchMode) => {
-  if (ceidMatchMode.value === mode) {
-    return
-  }
-
-  ceidMatchMode.value = mode
-  if (logContent.value) {
-    applyRulesAndParse()
-  }
-}
 
 const selectedTimelineItemKeySet = computed(() => {
   return new Set(selectedTimelineItemKeys.value)
@@ -1477,7 +1463,14 @@ const saveSxFyRule = (formValue: SxFyRuleItem) => {
   const nextForm = { ...formValue }
   if (nextForm.keyPos) nextForm.keyPos = nextForm.keyPos.trim()
 
-    // Conflict Check
+  if (nextForm.keyPos) {
+    try {
+      parsePath(nextForm.keyPos)
+    } catch (error) {
+      ElMessage.warning(getErrorMessage(error))
+      return
+    }
+  }
   const exists = sxfyList.value.find(r => r.s === nextForm.s && r.f === nextForm.f && r.keyPos === nextForm.keyPos && r.id !== nextForm.id)
     if (exists) {
         ElMessage.warning('该 SxFy 规则及对应关键值位置已存在，请勿重复添加')
@@ -1595,13 +1588,9 @@ const exportMarkedRangeLogs = async () => {
   }
 }
 
-const openCustomCeidDialog = () => { customCeidDialogVisible.value = true }
-const saveCustomCeidRule = (rule: CeidMatchRule) => {
-  if (!/^(?:\[\d+\])+$/.test(rule.keyPos)) { ElMessage.warning('关键值位置格式应为 [0][1]'); return }
-  customCeidRule.value = { ...rule }
-  ceidMatchMode.value = 'CUSTOM'
-  customCeidDialogVisible.value = false
-  if (logContent.value) applyRulesAndParse()
+const saveSources = (sources: CeidExtractor[]) => {
+  ceidExtractors.value = sources
+  applyRulesAndParse()
 }
 
 const confirmRangeExport = ({ machineId, batchId }: { machineId: string, batchId: string }) => {
@@ -2066,15 +2055,10 @@ const onJsonFileSelected = async (e: Event) => {
   if (!file) return
   try {
     const text = await file.text()
-    const data = JSON.parse(text)
-    if (data.ceidMatchMode === 'S6F11' || data.ceidMatchMode === 'S6F3' || data.ceidMatchMode === 'CUSTOM') {
-      ceidMatchMode.value = data.ceidMatchMode
-    }
-    if (data.customCeidRule && typeof data.customCeidRule.s === 'number' && typeof data.customCeidRule.f === 'number' && typeof data.customCeidRule.keyPos === 'string') {
-      customCeidRule.value = { ...data.customCeidRule }
-    }
-    if (data.ceidRules) rulesList.value = data.ceidRules
-    if (data.sxfyRules) sxfyList.value = data.sxfyRules
+    const data = readRuleConfig(JSON.parse(text))
+    ceidExtractors.value = data.ceidExtractors
+    rulesList.value = data.ceidRules
+    sxfyList.value = data.sxfyRules
     ElMessage.success('配置导入成功')
     if (logContent.value) applyRulesAndParse()
   } catch (err: unknown) {
@@ -2089,8 +2073,8 @@ const exportJsonConfig = async () => {
   }
 
   const data = {
-    ceidMatchMode: ceidMatchMode.value,
-    customCeidRule: customCeidRule.value,
+    schemaVersion: 2,
+    ceidExtractors: ceidExtractors.value,
     ceidRules: rulesList.value,
     sxfyRules: sxfyList.value
   }
@@ -2153,8 +2137,7 @@ const clearAllData = () => {
     type: 'warning'
   }).then(() => {
     parseRequestVersion += 1
-    ceidMatchMode.value = 'S6F11'
-    customCeidRule.value = { s: 6, f: 11, keyPos: '[0][1]' }
+    ceidExtractors.value = legacyExtractors()
     rulesList.value = []
     sxfyList.value = [
       { id: 'default-s2f41', s: 2, f: 41, keyPos: '[0][0]', color: '#f97316', enabled: true, desc: 'RCMD' },

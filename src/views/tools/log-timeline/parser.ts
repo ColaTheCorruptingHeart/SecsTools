@@ -1,6 +1,7 @@
 ﻿import type { CeidMatchMode, RuleItem, SxFyRuleItem, TimelineItem } from './types'
 import type { SecsLogDialect as LogDialect } from '../secs-log/types'
-import type { CeidMatchRule } from './types'
+import type { CeidExtractor, CeidMatchRule } from './types'
+import { legacyExtractors, parsePath } from './rules'
 import {
   matchHeaderLine,
   matchStandaloneSfLine,
@@ -19,7 +20,7 @@ export function analyzeLogTimelineDetailed(
   logContent: string,
   rulesList: RuleItem[],
   sxfyList: SxFyRuleItem[],
-  ceidMatchMode: CeidMatchMode = 'S6F11',
+  ceidMatchMode: CeidMatchMode | CeidExtractor[] = 'S6F11',
   customCeidRule?: CeidMatchRule
 ): import('./types').LogTimelineAnalysisResult {
   const ruleMap = new Map<string, string>()
@@ -46,11 +47,19 @@ export function analyzeLogTimelineDetailed(
   })
 
   const timeline: TimelineItem[] = []
-  const resolvedCustomRule = customCeidRule || { s: 6, f: 11, keyPos: '[0][1]' }
-  const ceidMatchSxFy = ceidMatchMode === 'CUSTOM' ? `S${resolvedCustomRule.s}F${resolvedCustomRule.f}` : ceidMatchMode
-  const ceidMatchPath = ceidMatchMode === 'CUSTOM'
-    ? Array.from(resolvedCustomRule.keyPos.matchAll(/\[(\d+)\]/g)).map(match => Number(match[1]))
-    : [0, 1]
+  const extractors = Array.isArray(ceidMatchMode)
+    ? ceidMatchMode
+    : legacyExtractors(ceidMatchMode, customCeidRule)
+  const sources = new Map<string, { rule: CeidExtractor; path: number[] }[]>()
+  for (const rule of extractors) {
+    if (!rule.enabled) continue
+    const name = 'S' + rule.s + 'F' + rule.f
+    const group = sources.get(name) ?? []
+    group.push({ rule, path: parsePath(rule.keyPos) })
+    sources.set(name, group)
+  }
+  const paths = new Map(sxfyList.filter(rule => rule.enabled !== false && rule.keyPos)
+    .map(rule => [rule.id, parsePath(rule.keyPos!)]))
   const diagnostics: import('./types').TimelineParseDiagnostic[] = []
   const lines = splitLogLines(logContent)
   const blocks = buildLogMessageBlocks(lines)
@@ -92,7 +101,8 @@ export function analyzeLogTimelineDetailed(
         timeline.push({ messageId, time, sxFy: sfName, ceid: '', ruleId: rule.id, type: 'SxFy', desc: rule.desc || `匹配到 ${sfName} 消息`, line: block.contentStartLine })
       }
     })
-    if (!valueSxFyRules.length && sfName !== ceidMatchSxFy) return
+    const activeSources = sources.get(sfName)
+    if (!valueSxFyRules.length && !activeSources) return
     const parsed = parseSmlTree(rawLines.join('\n'))
     parsed.diagnostics.forEach(diagnostic => {
       diagnostics.push({
@@ -106,14 +116,28 @@ export function analyzeLogTimelineDetailed(
       })
     })
     if (!summarizeSmlDiagnostics(parsed).isUsable) return
-    const ceidNode = sfName === ceidMatchSxFy ? getNodeAtPath(parsed.roots, ceidMatchPath) : undefined
-    const ceidValue = getNodeValueText(ceidNode).replace(/^['"]|['"]$/g, '').trim()
-    if (ceidValue && ruleMap.has(ceidValue)) {
-      timeline.push({ messageId, time, sxFy: sfName, ceid: ceidValue, type: 'CEID', desc: ruleMap.get(ceidValue) || '', line: block.startLine + (ceidNode?.sourceRange?.startLine || 1) - 1 })
+    if (activeSources) {
+      const seen = new Map<string, TimelineItem>()
+      for (const { rule, path } of activeSources) {
+        const node = getNodeAtPath(parsed.roots, path)
+        if (!node) continue
+        const ceid = getNodeValueText(node).replace(/^['"]|['"]$/g, '').trim()
+        const desc = ruleMap.get(ceid)
+        if (!ceid || desc === undefined) continue
+        const line = block.startLine + (node.sourceRange?.startLine ?? 1) - 1
+        const source = { id: rule.id, path: rule.keyPos, line }
+        const existing = seen.get(ceid)
+        if (existing) {
+          existing.sources?.push(source)
+          continue
+        }
+        const item: TimelineItem = { messageId, time, sxFy: sfName, ceid, type: 'CEID', desc, line, sources: [source] }
+        timeline.push(item)
+        seen.set(ceid, item)
+      }
     }
     valueSxFyRules.forEach(rule => {
-      const path = Array.from(rule.keyPos.matchAll(/\[(\d+)\]/g)).map(match => Number(match[1]))
-      const node = getNodeAtPath(parsed.roots, path)
+      const node = getNodeAtPath(parsed.roots, paths.get(rule.id)!)
       if (!node) return
       const value = getNodeValueText(node).replace(/^['"]|['"]$/g, '').trim()
       timeline.push({ messageId, time, sxFy: sfName, ceid: '', keyValue: value, keyPath: rule.keyPos, ruleId: rule.id, type: 'SxFy', desc: rule.desc ? `${rule.desc}: ${value}` : `值: ${value}`, line: block.startLine + (node.sourceRange?.startLine || 1) - 1 })
@@ -127,7 +151,7 @@ export function analyzeLogTimeline(
   logContent: string,
   rulesList: RuleItem[],
   sxfyList: SxFyRuleItem[],
-  ceidMatchMode: CeidMatchMode = 'S6F11',
+  ceidMatchMode: CeidMatchMode | CeidExtractor[] = 'S6F11',
   customCeidRule?: CeidMatchRule
 ) {
   return analyzeLogTimelineDetailed(logContent, rulesList, sxfyList, ceidMatchMode, customCeidRule).timeline

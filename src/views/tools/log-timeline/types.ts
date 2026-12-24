@@ -11,6 +11,12 @@ export interface CeidMatchRule {
   keyPos: string
 }
 
+export interface CeidExtractor extends CeidMatchRule {
+  id: string
+  name: string
+  enabled: boolean
+}
+
 export interface RuleItem {
   ceid: string
   desc: string
@@ -69,8 +75,7 @@ export interface LogTimelineWorkerRequest {
   logContent: string
   rulesList: RuleItem[]
   sxfyList: SxFyRuleItem[]
-  ceidMatchMode: CeidMatchMode
-  customCeidRule?: CeidMatchRule
+  ceidExtractors: CeidExtractor[]
 }
 
 export type LogTimelineWorkerResponse =

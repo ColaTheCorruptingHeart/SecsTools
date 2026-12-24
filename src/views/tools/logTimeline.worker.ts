@@ -11,8 +11,7 @@ workerScope.onmessage = (event: MessageEvent<LogTimelineWorkerRequest>) => {
       event.data.logContent,
       event.data.rulesList,
       event.data.sxfyList,
-      event.data.ceidMatchMode,
-      event.data.customCeidRule
+      event.data.ceidExtractors
     )
 
     const response: LogTimelineWorkerResponse = {
