@@ -46,8 +46,10 @@
         @ready="handleReady"
         @scroll="handleScroll"
       >
+        <template #search><LogSearchBar :search="search" /></template>
         <template #header-actions>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center flex-wrap gap-1 [&_.el-button]:!ml-0">
+            <el-button size="small" :disabled="!logContent" title="Ctrl+F" @click="search.show">查找</el-button>
             <el-button
               :type="canSendRecordedLogsToDiff ? 'primary' : 'default'"
               :plain="!canSendRecordedLogsToDiff"
@@ -269,6 +271,8 @@ import { discardSecsSmlTransferText, storeSecsSmlTransferText } from './secsSmlT
 import CeidImportDialog from './log-timeline/components/CeidImportDialog.vue'
 import CustomCeidDialog from './log-timeline/components/CustomCeidDialog.vue'
 import ExportFileNameDialog from './log-timeline/components/ExportFileNameDialog.vue'
+import { useLogSearch } from './log-timeline/useLogSearch'
+import LogSearchBar from './log-timeline/components/LogSearchBar.vue'
 import LogViewerPanel from './log-timeline/components/LogViewerPanel.vue'
 import RulesPanel from './log-timeline/components/RulesPanel.vue'
 import SxFyRuleDialog from './log-timeline/components/SxFyRuleDialog.vue'
@@ -574,28 +578,24 @@ const availableDescOptions = computed(() => {
   return Array.from(descSet).sort()
 })
 
-const rangeMarkerTimelineData = computed(() => {
-  return buildRangeMarkerTimeline(timelineData.value, logContent.value || '', [
+const baseEvents = computed(() => timelineData.value.filter(item =>
+  !filterSxFy.value || (item.sxFy === filterSxFy.value &&
+    (!filterDesc.value.length || filterDesc.value.includes(item.desc)))
+))
+
+const search = useLogSearch(viewRef, logContent, logMessageBlocks, baseEvents)
+const businessFilteredTimelineData = computed(() => {
+  if (!search.linked.value || !search.active.value || search.error.value) return baseEvents.value
+  const hits = search.result.value.messages
+  return baseEvents.value.filter(item => item.messageId != null && hits[item.messageId])
+})
+
+const filteredTimelineData = computed(() =>
+  buildRangeMarkerTimeline(businessFilteredTimelineData.value, logContent.value || '', [
     { kind: 'start', block: rangeStartBlock.value },
     { kind: 'end', block: rangeEndBlock.value }
   ], getMessageBlockText)
-})
-
-const filteredTimelineData = computed(() => {
-  return rangeMarkerTimelineData.value.filter(item => {
-    if (item.rangeMarkers?.length) return true
-
-    if (filterSxFy.value) {
-      if (item.sxFy !== filterSxFy.value) return false
-      if (filterDesc.value.length > 0 && !filterDesc.value.includes(item.desc)) return false
-    }
-    return true
-  })
-})
-
-const businessFilteredTimelineData = computed(() => {
-  return filteredTimelineData.value.filter(item => item.type !== 'RangeMarker')
-})
+)
 
 const highlightDisabled = computed(() => {
   return businessFilteredTimelineData.value.length > LOG_TIMELINE_LIMITS.highlightDecorationMaxCount
@@ -1359,8 +1359,9 @@ watch([filterSxFy, filterDesc], ([newSxFy], [oldSxFy]) => {
       filterDesc.value = []
     }
   }
-  updateHighlights()
 }, { deep: true })
+
+watch(businessFilteredTimelineData, () => updateHighlights())
 
 const getRandomDistinctColor = () => {
   const h = Math.floor(Math.random() * 360)
@@ -1820,6 +1821,7 @@ const getHighlightExtension = (timeline: typeof timelineData.value, doc: Text) =
 }
 
 const extensions = [
+  search.extension,
   baseTheme,
   lineNumbers(),
   EditorState.readOnly.of(true),
@@ -2021,6 +2023,7 @@ const restorePagePadding = () => {
 
 onMounted(() => {
   applyPagePadding()
+  pageRoot.value?.addEventListener('keydown', search.keydown, true)
   document.addEventListener('click', handleDocumentClick)
   window.addEventListener('resize', handleWindowResize)
   window.addEventListener('keydown', handleWindowKeydown)
@@ -2234,6 +2237,8 @@ const flashMessageBlockByLine = (lineNumber: number) => {
 </script>
 
 <style scoped>
+:deep(.log-match) { background: #fde68a; color: #422006; border-radius: 2px; }
+:deep(.log-match-current) { background: #fdba74; outline: 2px solid #ea580c; }
 .custom-textarea :deep(.el-textarea__inner) {
   padding: 0.5rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
