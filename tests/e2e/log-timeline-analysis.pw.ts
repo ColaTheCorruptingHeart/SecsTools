@@ -45,6 +45,39 @@ test('counts text hits and unique messages and preserves unlinked events', async
   await expect(counter).toHaveText('1 / 4')
 })
 
+test('supports bulk filters, source selection and validated custom paths', async ({ page }) => {
+  const events = await loadMixedLog(page)
+  await facet(page, 'sxFy', 'S6F11', '反选')
+  await expect(events).toHaveCount(3)
+  await facet(page, 'sxFy', '全选')
+  await expect(events).toHaveCount(6)
+  await facet(page, 'sxFy', '清空')
+  await facet(page, 'source', '自定义 · S6F13 [0][2]')
+  await expect(events).toHaveCount(1)
+  await expect(events).toContainText('LotEnd')
+  await page.getByRole('button', { name: '管理来源' }).click()
+  const dialog = page.getByRole('dialog', { name: '管理 CEID 来源' })
+  await dialog.getByText('复制').first().click()
+  await dialog.getByPlaceholder('[0][1]').last().fill('x[1]')
+  await dialog.getByText('应用来源').click()
+  await expect(page.getByText(/完整路径/)).toBeVisible()
+  await dialog.getByText('取消').click()
+  await expect(events).toHaveCount(1)
+})
+
+test('keeps selections after a filter removes their events', async ({ page }) => {
+  const events = await loadMixedLog(page)
+  await events.nth(0).locator('.el-checkbox').click()
+  await events.nth(1).locator('.el-checkbox').click()
+  await events.nth(3).locator('.el-checkbox').click()
+  await facet(page, 'sxFy', 'S6F11')
+  await expect(page.getByText('已勾选 3 · 可见 2')).toBeVisible()
+  await page.getByText('只导出已勾选报文').click()
+  await expect(page.getByText('导出 1 条报文')).toBeVisible()
+  await page.getByRole('button', { name: '重置筛选' }).click()
+  await expect(page.getByText('已勾选 3 · 可见 3')).toBeVisible()
+})
+
 async function facet(page: Page, field: string, ...values: string[]) {
   await page.getByTestId('facet-' + field).locator('.el-select__wrapper').click()
   for (const value of values) {
@@ -76,4 +109,38 @@ test('combines independent filters, scopes search and counts export blocks', asy
   await page.getByRole('button', { name: '重置筛选' }).click()
   await facet(page, 'sxFy', '包含 ⇄', 'S6F11')
   await expect(events).toHaveCount(3)
+})
+
+test('uses navigation-only boundaries for excluded messages and supports mobile search', async ({ page }, info) => {
+  await loadMixedLog(page)
+  for (const [text, action] of [['10:00:00.001', '标记区间起始点'], ['10:00:05.006', '标记区间结束点']] as const) {
+    await page.locator('.cm-line').filter({ hasText: text }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: action }).click()
+  }
+  await facet(page, 'sxFy', 'S6F3')
+  await expect(page.locator('[data-timeline-item-type="RangeMarker"]')).toHaveCount(2)
+  await expect(page.getByText('导出 1 条报文')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: '查找' }).click()
+  await page.getByRole('searchbox').fill('LOT001')
+  await expect(page.getByTestId('search-count')).toHaveText('1 / 4')
+  await page.getByRole('search').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath('mobile-search.png') })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
+})
+
+test('exports v2 rules, rejects invalid imports atomically and restores the saved sources', async ({ page }) => {
+  const events = await loadMixedLog(page)
+  await page.getByRole('button', { name: '导出规则' }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('dialog', { name: '导出规则' }).getByRole('button', { name: '导出规则' }).click()
+  const file = await download
+  const importInput = page.locator('input[accept=".json"]')
+  await importInput.setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{"schemaVersion":99}') })
+  await expect(page.getByText(/不支持的规则版本/)).toBeVisible()
+  await expect(events).toHaveCount(6)
+  await importInput.setInputFiles('docs/log-timeline/legacy-rules.json')
+  await expect(events).toHaveCount(4)
+  await importInput.setInputFiles(await file.path())
+  await expect(events).toHaveCount(6)
 })

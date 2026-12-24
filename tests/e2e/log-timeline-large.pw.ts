@@ -1,0 +1,69 @@
+import { expect, test } from '@playwright/test'
+
+test('large local log keeps full search counts with sampled timeline markers', async ({ page }) => {
+  test.skip(!process.env.TIMELINE_STRESS, 'Set TIMELINE_STRESS=1 to generate a 99 MiB test log')
+  test.setTimeout(180_000)
+  await page.goto('/tools/log-timeline-analyzer')
+  const upload = page.locator('input[accept=".log,.txt"]')
+  const start = Date.now()
+  // Build the File inside the browser to avoid sending a 100 MiB payload over Playwright.
+  const bytes = await upload.evaluate((input: HTMLInputElement) => {
+    const body = ('<A "LOT001' + 'a'.repeat(103) + '">\n').repeat(499)
+    const source = ('10:00:00 SEND S7F20\n' + body).repeat(1800).trimEnd()
+    const file = new File([source], 'large.log')
+    const transfer = new DataTransfer()
+    transfer.items.add(file)
+    input.files = transfer.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    return file.size
+  })
+  await expect(page.getByTestId('event-count')).toHaveText('1800 / 1800 个事件', { timeout: 90000 })
+  const loaded = Date.now()
+  await expect(page.getByText('命中较多，已关闭行高亮并采样滚动标记')).toBeVisible()
+  await page.getByRole('button', { name: '查找' }).click()
+  const field = page.getByRole('searchbox')
+  await field.fill('LOT001')
+  await expect(page.getByTestId('search-count')).toHaveText('1 / 898200', { timeout: 30000 })
+  await expect(page.getByRole('search').getByText('1800 条报文')).toBeVisible()
+  const counted = Date.now()
+  await field.press('Shift+Enter')
+  await expect(page.getByTestId('search-count')).toHaveText('898200 / 898200')
+  await expect(page.locator('.log-match-current')).toHaveText('LOT001')
+  const firstJump = Date.now()
+  const nextWorker = page.waitForEvent('worker', worker => worker.url().includes('search.worker'))
+  await field.fill('a')
+  await expect(page.getByTestId('search-count')).toHaveText('搜索中…')
+  await nextWorker
+  await field.fill('S7F20')
+  await expect(page.getByTestId('search-count')).toHaveText('1 / 1800', { timeout: 30000 })
+  console.log({ bytes, loadMs: loaded - start, countMs: counted - loaded, lastMs: firstJump - counted, replaceMs: Date.now() - firstJump })
+})
+
+test('rejects files over the byte or line ceiling', async ({ page }) => {
+  test.skip(!process.env.TIMELINE_STRESS, 'Set TIMELINE_STRESS=1 for file limits')
+  await page.goto('/tools/log-timeline-analyzer')
+  for (const kind of ['bytes', 'lines']) {
+    await page.locator('input[accept=".log,.txt"]').evaluate((input: HTMLInputElement, mode) => {
+      const data = mode === 'bytes' ? new Uint8Array(100 * 1024 * 1024 + 1) : '\n'.repeat(900000)
+      const transfer = new DataTransfer()
+      transfer.items.add(new File([data], 'too-large.txt'))
+      input.files = transfer.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    }, kind)
+    await expect(page.getByText(kind === 'bytes' ? /日志文件总大小超过限制/ : /日志总行数超过限制/)).toBeVisible()
+    await expect(page.getByTestId('event-count')).toHaveText('0 / 0 个事件')
+  }
+})
+
+test('changes decoration and sampling modes at their configured thresholds', async ({ page }) => {
+  await page.goto('/tools/log-timeline-analyzer')
+  for (const count of [800, 801, 1500, 1501]) {
+    await page.locator('input[accept=".log,.txt"]').setInputFiles({
+      name: 'threshold.log', mimeType: 'text/plain', buffer: Buffer.from('10:00:00 SEND S7F20\n'.repeat(count))
+    })
+    await expect(page.getByTestId('event-count')).toHaveText(count + ' / ' + count + ' 个事件')
+    await expect(page.getByText(/命中较多/)).toHaveCount(count > 800 ? 1 : 0)
+    await expect(page.getByText(/关闭行高亮/)).toHaveCount(count > 1500 ? 1 : 0)
+    await expect(page.locator('.el-loading-mask')).toHaveCount(0)
+  }
+})

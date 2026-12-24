@@ -78,7 +78,8 @@
                 />
               </div>
             </div>
-            <div class="timeline-item-desc text-sm font-medium text-fg-regular group-hover:opacity-80 leading-tight">
+            <div :title="describeSources(virtualItem.item)"
+              class="timeline-item-desc text-sm font-medium text-fg-regular group-hover:opacity-80 leading-tight">
               {{ virtualItem.item.desc }}
               <span v-if="isRangeMarker(virtualItem.item) && virtualItem.item.sxFy" class="ml-1 font-mono text-xs text-fg-muted">
                 {{ virtualItem.item.sxFy }}
@@ -189,6 +190,11 @@ const isRangeMarker = (item: TimelineItem) => item.type === 'RangeMarker'
 
 const hasRangeMarker = (item: TimelineItem, marker: RangeMarkerKind) => {
   return item.rangeMarkers?.includes(marker) ?? false
+}
+
+function describeSources(item: TimelineItem) {
+  return item.sources?.map(source => (props.sourceNames.get('ceid/' + source.id) ?? source.id) + ' · L' + source.line)
+    .join('\n') || item.desc
 }
 
 const getItemMarkerColor = (item: TimelineItem) => {

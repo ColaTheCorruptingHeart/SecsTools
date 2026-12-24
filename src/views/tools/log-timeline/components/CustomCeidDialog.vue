@@ -39,10 +39,13 @@ watch(visible, open => {
 })
 
 function append(base?: CeidExtractor) {
+  const id = 'source-' + Date.now()
+  let suffix = 0
+  while (rows.value.some(row => row.id === id + '-' + suffix)) suffix++
   rows.value.push({
     s: base?.s ?? 6, f: base?.f ?? 11, keyPos: base?.keyPos ?? '[0][1]',
     name: base ? base.name + ' 副本' : '自定义', enabled: true,
-    id: 'source-' + Date.now() + '-' + rows.value.length
+    id: id + '-' + suffix
   })
 }
 

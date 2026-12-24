@@ -1,6 +1,7 @@
 ﻿<template>
   <div
     ref="pageRoot"
+    @keydown.capture="search.keydown"
     class="relative h-full flex flex-col gap-4"
     v-loading="loading"
     element-loading-text="正在解析日志文件，请稍候..."
@@ -648,6 +649,7 @@ const selectedTimelineItemKeySet = computed(() => {
 })
 
 const checkedFilteredTimelineData = computed(() => {
+  if (!selectedTimelineItemKeys.value.length) return []
   return businessFilteredTimelineData.value.filter(item => {
     return selectedTimelineItemKeySet.value.has(getTimelineItemKey(item))
   })
@@ -657,7 +659,16 @@ const exportTimelineItems = computed(() => {
   return exportSelectedOnly.value ? checkedFilteredTimelineData.value : businessFilteredTimelineData.value
 })
 
-const exportCount = computed(() => new Set(exportTimelineItems.value.map(item => item.messageId)).size)
+// Filtering preserves message order, so consecutive events share one export block.
+const exportCount = computed(() => {
+  let count = 0
+  let previous: number | undefined
+  for (const item of exportTimelineItems.value) {
+    if (item.messageId !== previous) count++
+    previous = item.messageId
+  }
+  return count
+})
 
 const canExportTimelineItems = computed(() => {
   return Boolean(logContent.value && exportTimelineItems.value.length)
@@ -1316,6 +1327,7 @@ const handleWindowResize = () => {
 }
 
 const handleWindowKeydown = (event: KeyboardEvent) => {
+  if (event.target === document.body) search.keydown(event)
   if (event.key === 'Escape') {
     closeMessageBlockContextMenu()
   }
@@ -1884,6 +1896,11 @@ const importLogFiles = (files: File[]) => {
   setTimeout(async () => {
     try {
       const { mergedText, fileCount, firstFileName, firstFileDate } = await readAndMergeLogFiles(files)
+      if (!mergedText) {
+        loading.value = false
+        ElMessage.warning('日志文件内容为空')
+        return
+      }
       logContent.value = mergedText
       logFileName.value = firstFileName
       logDate.value = firstFileDate
@@ -1990,7 +2007,6 @@ const restorePagePadding = () => {
 
 onMounted(() => {
   applyPagePadding()
-  pageRoot.value?.addEventListener('keydown', search.keydown, true)
   document.addEventListener('click', handleDocumentClick)
   window.addEventListener('resize', handleWindowResize)
   window.addEventListener('keydown', handleWindowKeydown)
@@ -2027,6 +2043,7 @@ const onJsonFileSelected = async (e: Event) => {
     const text = await file.text()
     const data = readRuleConfig(JSON.parse(text))
     filters.value = emptyFilters()
+    selectedTimelineItemKeys.value = []
     ceidExtractors.value = data.ceidExtractors
     rulesList.value = data.ceidRules
     sxfyList.value = data.sxfyRules
@@ -2143,6 +2160,7 @@ const applyRulesAndParse = () => {
   loading.value = true
 
   setTimeout(async () => {
+    if (requestVersion !== parseRequestVersion) return
     try {
       const response = await runLogTimelineWorker(createParseWorkerRequest(currentLogContent))
 
@@ -2162,16 +2180,15 @@ const applyRulesAndParse = () => {
           `已分析 ${response.messageCount.toLocaleString()} 条消息，${response.diagnostics.length.toLocaleString()} 项 SML 诊断（${errorCount.toLocaleString()} 项错误）`
         )
       }
-      selectedTimelineItemKeys.value = []
-      lastSelectedTimelineItemKey.value = null
-      if (viewRef.value) {
-        editorTotalLines.value = viewRef.value.state.doc.lines
+      const selected = selectedTimelineItemKeySet.value
+      if (selected.size) {
+        selectedTimelineItemKeys.value = response.timeline.map(getTimelineItemKey).filter(key => selected.has(key))
       }
+      lastSelectedTimelineItemKey.value = null
 
       if (viewRef.value) {
         editorTotalLines.value = viewRef.value.state.doc.lines
         syncScrollGeometry(viewRef.value)
-        updateHighlights()
       }
     } catch (err: unknown) {
       if (requestVersion === parseRequestVersion) {

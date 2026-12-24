@@ -37,7 +37,7 @@ export function validateExtractor(rule: CeidExtractor) {
   if (typeof rule.enabled !== 'boolean') throw new Error('启用状态无效')
 }
 
-function validateList<T>(list: T[], label: string, key: (row: T) => string) {
+function validateList<T>(list: T[] | undefined, label: string, key: (row: T) => string) {
   if (!Array.isArray(list)) throw new Error(label + '应为数组')
   const ids = new Set<string>()
   return list.map((row, index) => {
@@ -71,18 +71,18 @@ export function readRuleConfig(input: unknown): RuleConfig {
     if (data.ceidMatchMode === 'CUSTOM' && !data.customCeidRule) throw new Error('缺少旧版自定义路径')
   }
   const extractors = legacy ? legacyExtractors(data.ceidMatchMode, data.customCeidRule) : data.ceidExtractors
-  const ceidExtractors = validateList(extractors!, 'CEID 来源', rule => {
+  const ceidExtractors = validateList(extractors, 'CEID 来源', rule => {
     validateExtractor(rule)
     return rule.id
   })
-  const ceidRules = validateList(data.ceidRules!, 'CEID 字典', rule => {
+  const ceidRules = validateList(data.ceidRules, 'CEID 字典', rule => {
     checkDisplay(rule)
     if (typeof rule.desc !== 'string') throw new Error('缺少事件描述')
     return rule.ceid
   })
-  const sxfyRules = validateList(data.sxfyRules!, 'SxFy 规则', rule => {
+  const sxfyRules = validateList(data.sxfyRules, 'SxFy 规则', rule => {
     checkDisplay(rule)
-    validatePosition({ ...rule, keyPos: rule.keyPos || '[0]' })
+    validatePosition({ ...rule, keyPos: rule.keyPos === '' ? '[0]' : rule.keyPos ?? '[0]' })
     return rule.id
   })
   return { schemaVersion: 2, ceidExtractors, ceidRules, sxfyRules }

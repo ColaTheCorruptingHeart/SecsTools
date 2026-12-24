@@ -1,4 +1,4 @@
-import { computed, nextTick, onUnmounted, reactive, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch, type Ref } from 'vue'
 import { StateEffect, type Range } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin } from '@codemirror/view'
 import { emptyResult, firstVisibleHit, hitAt, type SearchRequest, type SearchResult } from './search'
@@ -62,8 +62,9 @@ export function useLogSearch(
     const editor = view.value
     if (!editor || !content.value) return
     const selection = editor.state.selection.main
-    if (!selection.empty && selection.to - selection.from < 2048 && !open.value) {
-      options.query = editor.state.sliceDoc(selection.from, selection.to)
+    if (!selection.empty && selection.to - selection.from < 2048) {
+      const text = editor.state.sliceDoc(selection.from, selection.to)
+      if (!text.includes('\n')) options.query = text
     }
     open.value = true
     nextTick(() => {
@@ -87,8 +88,10 @@ export function useLogSearch(
     } else if (open.value && event.key === 'F3') {
       event.preventDefault()
       move(event.shiftKey ? -1 : 1)
-    } else if (open.value && event.key === 'Escape') {
+    } else if (open.value && event.key === 'Escape' &&
+        event.target instanceof Element && event.target.closest('.log-search, .cm-editor')) {
       event.preventDefault()
+      event.stopPropagation()
       close()
     }
   }
@@ -104,7 +107,7 @@ export function useLogSearch(
     result.value = emptyResult()
     error.value = ''
     busy.value = false
-    if (content.value) view.value?.dispatch({ effects: refresh.of(null) })
+    if (content.value && view.value?.dom.isConnected) view.value.dispatch({ effects: refresh.of(null) })
     if (!active.value || !content.value) {
       linked.value = false
       return
@@ -160,7 +163,6 @@ export function useLogSearch(
     cleanup(stop)
   }, { deep: false })
 
-  onUnmounted(() => { open.value = false })
   return { extension, input, options, open, limited, linked, busy, error, result, current, active, show, close, move, keydown }
 }
 

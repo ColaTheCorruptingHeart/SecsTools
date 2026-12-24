@@ -1,5 +1,5 @@
 <template>
-  <div v-if="open" class="log-search" role="search" @keydown.esc.stop.prevent="close">
+  <div v-if="open" class="log-search" role="search">
     <div class="flex items-center gap-1 flex-wrap">
       <input ref="input" v-model="options.query" type="search" placeholder="搜索日志" aria-label="搜索日志"
         class="min-w-24 flex-1 px-2 py-1 border border-border rounded bg-surface outline-primary"
@@ -19,7 +19,7 @@
         <option :value="false">全部日志</option>
         <option :value="true">当前筛选报文</option>
       </select>
-      <span class="ml-auto tabular-nums" v-if="!error && !busy">{{ result.messageCount }} 条报文</span>
+      <span class="ml-auto mr-2 tabular-nums" v-if="!error && !busy">{{ result.messageCount }} 条报文</span>
       <label class="flex items-center gap-1"><input type="checkbox" v-model="linked" :disabled="!active" />仅显示命中报文</label>
     </div>
     <div v-if="error" role="alert" class="text-danger break-all mt-1">{{ error }}</div>
