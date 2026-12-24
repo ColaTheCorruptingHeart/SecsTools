@@ -44,3 +44,36 @@ test('counts text hits and unique messages and preserves unlinked events', async
   await field.fill('LOT[0-9]+')
   await expect(counter).toHaveText('1 / 4')
 })
+
+async function facet(page: Page, field: string, ...values: string[]) {
+  await page.getByTestId('facet-' + field).locator('.el-select__wrapper').click()
+  for (const value of values) {
+    await page.locator('.timeline-facet-' + field + ':visible').getByText(value, { exact: true }).click({ timeout: 4000 })
+  }
+  await page.getByTestId('event-count').click()
+  await expect(page.locator('.timeline-facet-' + field)).toBeHidden()
+}
+
+test('combines independent filters, scopes search and counts export blocks', async ({ page }, info) => {
+  const events = await loadMixedLog(page)
+  await expect(page.getByText('导出 5 条报文')).toBeVisible()
+  await facet(page, 'sxFy', 'S6F11', 'S6F3')
+  await expect(events).toHaveCount(4)
+  await page.getByRole('button', { name: '查找' }).click()
+  await page.getByLabel('搜索范围').selectOption({ label: '当前筛选报文' })
+  await page.getByRole('searchbox').fill('LOT001')
+  await expect(page.getByTestId('search-count')).toHaveText('1 / 2')
+  await page.getByLabel('仅显示命中报文').check()
+  await expect(events).toHaveCount(2)
+  await expect(page.getByText('导出 1 条报文')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('analysis.png') })
+  await page.getByRole('button', { name: '关闭搜索' }).click()
+  await facet(page, 'ceid', '1001')
+  await expect(events).toHaveCount(2)
+  await page.getByRole('button', { name: '重置筛选' }).click()
+  await facet(page, 'keyValue', 'START')
+  await expect(events).toHaveCount(1)
+  await page.getByRole('button', { name: '重置筛选' }).click()
+  await facet(page, 'sxFy', '包含 ⇄', 'S6F11')
+  await expect(events).toHaveCount(3)
+})

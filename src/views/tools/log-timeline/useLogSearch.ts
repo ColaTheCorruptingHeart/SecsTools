@@ -53,7 +53,7 @@ export function useLogSearch(
     current.value = (current.value + delta + matches.count) % matches.count
     const hit = hitAt(matches, current.value)
     editor.dispatch({
-      selection: { anchor: hit.from, head: hit.to },
+      selection: { anchor: hit.from },
       effects: [refresh.of(null), EditorView.scrollIntoView(hit.from, { y: 'center' })]
     })
   }

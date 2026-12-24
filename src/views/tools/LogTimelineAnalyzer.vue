@@ -86,18 +86,17 @@
         ref="timelinePanelRef"
         :items="filteredTimelineData"
         :selected-item-keys="selectedTimelineItemKeys"
-        :filter-sx-fy="filterSxFy"
-        :filter-desc="filterDesc"
-        :available-sx-fy-options="availableSxFyOptions"
-        :available-desc-options="availableDescOptions"
+        v-model:filters="filters"
+        :events="timelineData"
+        :source-names="sourceNames"
+        :export-count="exportCount"
+        :visible-checked="checkedFilteredTimelineData.length"
         :export-keep-time-line="exportKeepTimeLine"
         :export-selected-only="exportSelectedOnly"
         :can-export="canExportTimelineItems"
         :export-loading="matchedExportHashing"
         :get-marker-color="getMarkerColor"
         :get-item-key="getTimelineItemKey"
-        @update:filterSxFy="filterSxFy = $event"
-        @update:filterDesc="filterDesc = $event"
         @update:exportKeepTimeLine="exportKeepTimeLine = $event"
         @update:exportSelectedOnly="exportSelectedOnly = $event"
         @toggleItemChecked="toggleTimelineItemChecked"
@@ -240,6 +239,7 @@ import { Bottom, CopyDocument, DArrowLeft, DArrowRight, Delete, DocumentCopy, Do
 import { EditorView, lineNumbers, Decoration } from '@codemirror/view'
 import { Compartment, EditorState, Range, Text } from '@codemirror/state'
 import JSZip from 'jszip'
+import { emptyFilters, filterEvents } from './log-timeline/filters'
 import { legacyExtractors, parsePath, readRuleConfig } from './log-timeline/rules'
 import { LOG_TIMELINE_LIMITS } from './log-timeline/config'
 import { buildCommandFileBaseName, buildExportedMatchedBlocks, buildUniqueFileName } from './log-timeline/exporters'
@@ -547,41 +547,18 @@ const getMarkerColor = (id: string, type: TimelineItem['type'] = 'CEID', ruleId?
   return ceidColorMap.value.get(id) ?? '#3b82f6'
 }
 
-const filterSxFy = ref<string>('')
-const filterDesc = ref<string[]>([])
-
-const availableSxFyOptions = computed(() => {
-  const sxfySet = new Set<string>()
-  timelineData.value.forEach(item => {
-    if (item.sxFy) {
-      sxfySet.add(item.sxFy)
-    } else if (item.ceid) {
-      const match = item.ceid.match(/S\d+F\d+/)
-      if (match) sxfySet.add(match[0])
-    }
-  })
-  return Array.from(sxfySet).sort()
+const filters = ref(emptyFilters())
+const sourceNames = computed(() => {
+  const names = new Map<string, string>()
+  for (const rule of ceidExtractors.value) {
+    names.set('ceid/' + rule.id, rule.name + ' · S' + rule.s + 'F' + rule.f + ' ' + rule.keyPos)
+  }
+  for (const rule of sxfyList.value) {
+    names.set('sf/' + rule.id, 'S' + rule.s + 'F' + rule.f + ' · ' + (rule.desc || rule.keyPos || '报文'))
+  }
+  return names
 })
-
-const availableDescOptions = computed(() => {
-  if (!filterSxFy.value) return []
-
-  const descSet = new Set<string>()
-  timelineData.value.forEach(item => {
-    const isMatch = item.sxFy === filterSxFy.value
-
-    if (isMatch && item.desc) {
-      descSet.add(item.desc)
-    }
-  })
-
-  return Array.from(descSet).sort()
-})
-
-const baseEvents = computed(() => timelineData.value.filter(item =>
-  !filterSxFy.value || (item.sxFy === filterSxFy.value &&
-    (!filterDesc.value.length || filterDesc.value.includes(item.desc)))
-))
+const baseEvents = computed(() => filterEvents(timelineData.value, filters.value))
 
 const search = useLogSearch(viewRef, logContent, logMessageBlocks, baseEvents)
 const businessFilteredTimelineData = computed(() => {
@@ -679,6 +656,8 @@ const checkedFilteredTimelineData = computed(() => {
 const exportTimelineItems = computed(() => {
   return exportSelectedOnly.value ? checkedFilteredTimelineData.value : businessFilteredTimelineData.value
 })
+
+const exportCount = computed(() => new Set(exportTimelineItems.value.map(item => item.messageId)).size)
 
 const canExportTimelineItems = computed(() => {
   return Boolean(logContent.value && exportTimelineItems.value.length)
@@ -1348,19 +1327,6 @@ watch(logFileName, (fileName) => {
   document.title = fileName ? `${fileName} - ${defaultDocumentTitle}` : defaultDocumentTitle
 })
 
-watch([filterSxFy, filterDesc], ([newSxFy], [oldSxFy]) => {
-  if (newSxFy !== oldSxFy) {
-    if (newSxFy) {
-      const newArr = filterDesc.value.filter(desc => availableDescOptions.value.includes(desc))
-      if (newArr.length !== filterDesc.value.length) {
-        filterDesc.value = newArr
-      }
-    } else if (filterDesc.value.length > 0) {
-      filterDesc.value = []
-    }
-  }
-}, { deep: true })
-
 watch(businessFilteredTimelineData, () => updateHighlights())
 
 const getRandomDistinctColor = () => {
@@ -1883,6 +1849,7 @@ const resetDragImportState = () => {
 }
 
 const resetLogImportState = () => {
+  filters.value = emptyFilters()
   parseRequestVersion += 1
   logContent.value = null
   logFileName.value = ''
@@ -2059,6 +2026,7 @@ const onJsonFileSelected = async (e: Event) => {
   try {
     const text = await file.text()
     const data = readRuleConfig(JSON.parse(text))
+    filters.value = emptyFilters()
     ceidExtractors.value = data.ceidExtractors
     rulesList.value = data.ceidRules
     sxfyList.value = data.sxfyRules
@@ -2154,8 +2122,7 @@ const clearAllData = () => {
     selectedTimelineItemKeys.value = []
     lastSelectedTimelineItemKey.value = null
     exportSelectedOnly.value = false
-    filterSxFy.value = ''
-    filterDesc.value = []
+    filters.value = emptyFilters()
     clearRecordedDiffLogs()
     clearRangeMarkers()
     clearMessageBlockFlash()
