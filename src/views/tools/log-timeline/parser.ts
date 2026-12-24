@@ -56,7 +56,7 @@ export function analyzeLogTimelineDetailed(
   const blocks = buildLogMessageBlocks(lines)
   let preferredDialect: LogDialect | null = null
 
-  blocks.forEach(block => {
+  blocks.forEach((block, messageId) => {
     const rawLines = lines.slice(block.startLine - 1, block.endLine)
     let time = ''
     let sfName = ''
@@ -89,7 +89,7 @@ export function analyzeLogTimelineDetailed(
     )
     activeSxFyRules.forEach(rule => {
       if (!rule.keyPos) {
-        timeline.push({ time, sxFy: sfName, ceid: sfName, ruleId: rule.id, type: 'SxFy', desc: rule.desc || `匹配到 ${sfName} 消息`, line: block.contentStartLine })
+        timeline.push({ messageId, time, sxFy: sfName, ceid: '', ruleId: rule.id, type: 'SxFy', desc: rule.desc || `匹配到 ${sfName} 消息`, line: block.contentStartLine })
       }
     })
     if (!valueSxFyRules.length && sfName !== ceidMatchSxFy) return
@@ -109,18 +109,18 @@ export function analyzeLogTimelineDetailed(
     const ceidNode = sfName === ceidMatchSxFy ? getNodeAtPath(parsed.roots, ceidMatchPath) : undefined
     const ceidValue = getNodeValueText(ceidNode).replace(/^['"]|['"]$/g, '').trim()
     if (ceidValue && ruleMap.has(ceidValue)) {
-      timeline.push({ time, sxFy: sfName, ceid: ceidValue, type: 'CEID', desc: ruleMap.get(ceidValue) || '', line: block.startLine + (ceidNode?.sourceRange?.startLine || 1) - 1 })
+      timeline.push({ messageId, time, sxFy: sfName, ceid: ceidValue, type: 'CEID', desc: ruleMap.get(ceidValue) || '', line: block.startLine + (ceidNode?.sourceRange?.startLine || 1) - 1 })
     }
     valueSxFyRules.forEach(rule => {
       const path = Array.from(rule.keyPos.matchAll(/\[(\d+)\]/g)).map(match => Number(match[1]))
       const node = getNodeAtPath(parsed.roots, path)
       if (!node) return
       const value = getNodeValueText(node).replace(/^['"]|['"]$/g, '').trim()
-      timeline.push({ time, sxFy: sfName, ceid: `S${rule.s}F${rule.f} ${rule.keyPos}`, ruleId: rule.id, type: 'SxFy', desc: rule.desc ? `${rule.desc}: ${value}` : `值: ${value}`, line: block.startLine + (node.sourceRange?.startLine || 1) - 1 })
+      timeline.push({ messageId, time, sxFy: sfName, ceid: '', keyValue: value, keyPath: rule.keyPos, ruleId: rule.id, type: 'SxFy', desc: rule.desc ? `${rule.desc}: ${value}` : `值: ${value}`, line: block.startLine + (node.sourceRange?.startLine || 1) - 1 })
     })
   })
 
-  return { timeline, diagnostics, messageCount: blocks.length }
+  return { timeline, diagnostics, blocks, messageCount: blocks.length }
 }
 
 export function analyzeLogTimeline(

@@ -75,7 +75,7 @@
                     backgroundColor: getMarkerColor(virtualItem.item.ceid, virtualItem.item.type, virtualItem.item.ruleId) + '20',
                     borderColor: getMarkerColor(virtualItem.item.ceid, virtualItem.item.type, virtualItem.item.ruleId) + '40'
                   }"
-                >{{ virtualItem.item.type === 'CEID' ? 'CEID' : 'SxFy' }}: {{ virtualItem.item.ceid }}</span>
+                >{{ virtualItem.item.sxFy }}{{ virtualItem.item.ceid ? ' · CEID ' + virtualItem.item.ceid : '' }}</span>
                 <el-checkbox
                   v-if="!isRangeMarker(virtualItem.item)"
                   :model-value="selectedItemKeySet.has(getItemKey(virtualItem.item))"

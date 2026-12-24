@@ -57,13 +57,13 @@ function normalizeFileNameSegment(value: string, fallback: string) {
   return normalized || fallback
 }
 
-export function buildExportedMatchedBlocks(logContent: string, timelineItems: TimelineItem[], includeTimeLine: boolean) {
+export function buildExportedMatchedBlocks(logContent: string, timelineItems: TimelineItem[], includeTimeLine: boolean, index?: LogMessageBlock[]) {
   const lines = splitLogLines(logContent)
-  const blocks = buildLogMessageBlocks(lines)
+  const blocks = index ?? buildLogMessageBlocks(lines)
   const blockMap = new Map<number, { block: LogMessageBlock, items: TimelineItem[] }>()
 
   timelineItems.forEach(item => {
-    const block = findBlockByLine(blocks, item.line)
+    const block = item.messageId == null ? findBlockByLine(blocks, item.line) : blocks[item.messageId]
     if (!block) {
       return
     }

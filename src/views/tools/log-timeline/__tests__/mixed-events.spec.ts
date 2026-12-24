@@ -15,3 +15,10 @@ it.each([
   expect(result.timeline.map(item => item.line)).toEqual(lines)
   expect(buildExportedMatchedBlocks(log, result.timeline, true)).toHaveLength(count)
 })
+
+it('associates distinct events with their source block and exposes extracted values', () => {
+  const result = analyzeLogTimelineDetailed(log, config.ceidRules, config.sxfyRules)
+  expect(result.timeline.map(item => item.messageId)).toEqual([0, 0, 2, 4])
+  expect(result.timeline[2]).toMatchObject({ keyPath: '[0][0]', keyValue: 'START', ceid: '' })
+  expect(buildExportedMatchedBlocks(log, result.timeline, true, result.blocks)).toHaveLength(3)
+})

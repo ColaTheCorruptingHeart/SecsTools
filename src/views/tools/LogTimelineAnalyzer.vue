@@ -241,7 +241,7 @@ import { Compartment, EditorState, Range, Text } from '@codemirror/state'
 import JSZip from 'jszip'
 import { LOG_TIMELINE_LIMITS } from './log-timeline/config'
 import { buildCommandFileBaseName, buildExportedMatchedBlocks, buildUniqueFileName } from './log-timeline/exporters'
-import { buildLogMessageBlocks, splitLogLines } from './log-timeline/parser'
+import { splitLogLines } from './log-timeline/parser'
 import { buildRangeMarkerTimeline } from './log-timeline/rangeMarkers'
 import {
   buildRangeExportFileName,
@@ -261,7 +261,8 @@ import type {
   RuleItem,
   SxFyRuleItem,
   TimelineItem,
-  TimelineParseDiagnostic
+  LogTimelineWorkerRequest,
+  LogTimelineWorkerResponse
 } from './log-timeline/types'
 import { formatSecsSml } from './secsSml'
 import { discardLogDiffTransferPayload, storeLogDiffTransferPayload } from './logDiffTransfer'
@@ -279,28 +280,6 @@ const router = useRouter()
 const pageRoot = ref<HTMLDivElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const jsonFileInput = ref<HTMLInputElement | null>(null)
-
-type LogTimelineWorkerSuccessMessage = {
-  type: 'success'
-  timeline: TimelineItem[]
-  diagnostics: TimelineParseDiagnostic[]
-  messageCount: number
-}
-
-type LogTimelineWorkerErrorMessage = {
-  type: 'error'
-  error: string
-}
-
-type LogTimelineWorkerResponse = LogTimelineWorkerSuccessMessage | LogTimelineWorkerErrorMessage
-
-type LogTimelineWorkerRequest = {
-  logContent: string
-  rulesList: RuleItem[]
-  sxfyList: SxFyRuleItem[]
-  ceidMatchMode: CeidMatchMode
-  customCeidRule?: CeidMatchRule
-}
 
 let mainContentElement: HTMLElement | null = null
 let previousMainPadding = ''
@@ -336,8 +315,8 @@ const logContent = ref<string | null>(null)
 const logFileName = ref('')
 const logDate = ref('')
 const defaultDocumentTitle = document.title
-const timelineData = ref<TimelineItem[]>([])
-const logMessageBlocks = ref<LogMessageBlock[]>([])
+const timelineData = shallowRef<TimelineItem[]>([])
+const logMessageBlocks = shallowRef<LogMessageBlock[]>([])
 const editorTotalLines = ref(1)
 const scrollInfo = ref({ bottomOffset: 0 })
 const recordedDiffLeftText = ref('')
@@ -687,17 +666,8 @@ const logViewerPerformanceHint = computed(() => {
   return ''
 })
 
-const getTimelineItemKey = (item: TimelineItem) => {
-  return [
-    item.type || 'CEID',
-    item.line,
-    item.time,
-    item.sxFy,
-    item.ceid,
-    item.ruleId || '',
-    item.desc
-  ].join('|')
-}
+const getTimelineItemKey = (item: TimelineItem) =>
+  [item.messageId ?? item.line, item.type, item.ruleId ?? item.ceid].join('|')
 
 const updateCeidMatchMode = (mode: CeidMatchMode) => {
   if (ceidMatchMode.value === mode) {
@@ -804,7 +774,7 @@ const handleTimelineContextAction = ({ action, key }: { action: 'selectAll' | 'c
     })
   } else if (action === 'selectSameCeid') {
     currentItems.forEach(item => {
-      if (item.ceid === contextItem.ceid) {
+      if (contextItem.type === 'CEID' && item.type === 'CEID' && item.ceid === contextItem.ceid) {
         nextKeys.add(getTimelineItemKey(item))
       }
     })
@@ -1303,8 +1273,8 @@ const sendRecordedLogsToGeneralDiffCompare = () => {
   }
 }
 
-const rebuildLogMessageBlocks = (content: string | null) => {
-  logMessageBlocks.value = content ? buildLogMessageBlocks(splitLogLines(content)) : []
+const resetMessageBlocks = () => {
+  logMessageBlocks.value = []
   clearRangeMarkers()
   clearMessageBlockFlash()
   clearHoveredMessageBlock()
@@ -1386,7 +1356,7 @@ const handleWindowKeydown = (event: KeyboardEvent) => {
   }
 }
 
-watch(logContent, rebuildLogMessageBlocks)
+watch(logContent, resetMessageBlocks)
 
 watch(logFileName, (fileName) => {
   document.title = fileName ? `${fileName} - ${defaultDocumentTitle}` : defaultDocumentTitle
@@ -1687,7 +1657,7 @@ const prepareMatchedExport = async (kind: MatchedExportKind) => {
     return
   }
 
-  const exportedBlocks = buildExportedMatchedBlocks(logContent.value, exportItems, exportKeepTimeLine.value)
+  const exportedBlocks = buildExportedMatchedBlocks(logContent.value, exportItems, exportKeepTimeLine.value, logMessageBlocks.value)
 
   if (!exportedBlocks.length) {
     ElMessage.warning('未能根据命中记录定位到完整报文')
@@ -2068,6 +2038,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  parseRequestVersion++
   document.title = defaultDocumentTitle
   document.removeEventListener('click', handleDocumentClick)
   window.removeEventListener('resize', handleWindowResize)
@@ -2230,6 +2201,7 @@ const applyRulesAndParse = () => {
         throw new Error(response.error)
       }
 
+      logMessageBlocks.value = response.blocks
       timelineData.value = response.timeline
       const errorCount = response.diagnostics.filter(diagnostic => diagnostic.severity === 'error').length
       if (response.diagnostics.length) {
