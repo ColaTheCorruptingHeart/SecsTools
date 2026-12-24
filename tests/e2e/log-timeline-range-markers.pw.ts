@@ -27,12 +27,12 @@ test('syncs range points to existing and virtual timeline nodes', async ({ page 
   await expect(businessItem).toBeVisible()
 
   await page.locator('.cm-line').filter({ hasText: 'SEND S2F41' }).click({ button: 'right' })
-  await page.getByRole('button', { name: '标记区间起始点' }).click()
+  await page.getByRole('menuitem', { name: '标记区间起始点' }).click()
   await expect(businessItem).toHaveAttribute('data-range-markers', 'start')
   await expect(businessItem.getByText('起点', { exact: true })).toBeVisible()
 
   await page.locator('.cm-line').filter({ hasText: 'SEND S1F1' }).click({ button: 'right' })
-  await page.getByRole('button', { name: '标记区间结束点' }).click()
+  await page.getByRole('menuitem', { name: '标记区间结束点' }).click()
 
   const virtualItem = page.getByTestId('timeline-item').filter({ hasText: '区间结束点' })
   await expect(virtualItem).toBeVisible()
