@@ -2,7 +2,7 @@
   <div v-if="open" class="log-search" role="search">
     <div class="flex items-center gap-1 flex-wrap">
       <input ref="input" v-model="options.query" type="search" placeholder="搜索日志" aria-label="搜索日志"
-        class="min-w-24 flex-1 px-2 py-1 border border-border rounded bg-surface outline-primary"
+        class="min-w-16 flex-1 px-2 py-1 border border-border rounded bg-surface outline-primary"
         @keydown.enter.prevent="!$event.isComposing && move($event.shiftKey ? -1 : 1)" />
       <span class="font-mono tabular-nums whitespace-nowrap px-1" aria-live="polite" data-testid="search-count">
         {{ busy ? '搜索中…' : (result.count ? current + 1 : 0) + ' / ' + result.count }}

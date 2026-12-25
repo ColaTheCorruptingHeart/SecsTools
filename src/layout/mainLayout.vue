@@ -95,7 +95,7 @@
     </el-aside>
 
     <el-container class="flex flex-col overflow-hidden bg-surface">
-      <el-header class="bg-surface border-b border-border flex items-center px-6 h-14 z-10 sticky top-0">
+      <el-header v-if="route.name !== 'log-timeline-analyzer'" class="bg-surface border-b border-border flex items-center px-6 h-14 z-10 sticky top-0">
         <div class="flex items-center justify-between gap-4 w-full">
           <el-breadcrumb separator="/">
             <el-breadcrumb-item :to="{ path: '/' }" class="font-medium text-fg">主页</el-breadcrumb-item>

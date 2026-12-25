@@ -8,7 +8,7 @@ test('traces sorted files to their original lines and toggles compact events', a
   })))
   const bar = page.getByTestId('status-bar')
   await expect(bar).toContainText('2 事件 · 2 条命中报文')
-  await page.getByRole('navigation', { name: '工作区布局' }).getByText('文件').click()
+  await page.getByRole('tab', { name: '文件' }).click()
   await page.getByRole('button', { name: /b.log.*选择顺序 1/ }).click()
   await expect(bar).toContainText('b.log · 原行 1 · 合并行 3')
   await page.getByRole('button', { name: '紧凑模式' }).click()

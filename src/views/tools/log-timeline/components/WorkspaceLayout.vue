@@ -1,34 +1,67 @@
 <template>
   <div ref="root" class="flex flex-col flex-1 min-h-0 min-w-0 gap-1">
-    <nav aria-label="工作区布局" class="workspace-bar flex flex-wrap items-center gap-1">
-      <button type="button" :aria-pressed="leftVisible && filesOpen" @click="chooseLeft(true)"><el-icon><FolderOpened /></el-icon>文件</button>
-      <button type="button" :aria-pressed="leftVisible && !filesOpen" @click="chooseLeft(false)"><el-icon><Operation /></el-icon>规则</button>
-      <button v-if="narrow" type="button" :aria-pressed="logVisible" @click="show('log')"><el-icon><Document /></el-icon>日志</button>
-      <button type="button" :aria-pressed="rightVisible" @click="toggle('right')"><el-icon><Timer /></el-icon>时间线</button>
-      <button class="ml-auto" type="button" title="恢复默认布局" aria-label="恢复默认布局" @click="filesOpen = false; reset()"><el-icon><RefreshLeft /></el-icon></button>
-    </nav>
-    <div class="flex flex-1 min-h-0">
-      <aside v-show="leftVisible" class="pane" aria-label="规则面板" :style="{ width: sizes.left + 'px' }">
-        <div v-show="filesOpen" class="h-full"><slot name="files" /></div>
-        <div v-show="!filesOpen" class="h-full"><slot name="left" /></div>
-      </aside>
-      <div class="relative flex flex-col min-w-0 min-h-0 flex-1" v-show="logVisible || rightVisible">
-        <div class="flex min-h-0 flex-1">
-          <div v-show="logVisible" class="pane flex-1 min-w-0" data-testid="log-pane"><slot /></div>
-          <template v-for="side in sides" :key="side">
-            <div v-if="!narrow && (side === 'left' ? leftVisible : rightVisible)"
-              class="splitter" :class="{ 'order-first': side === 'left' }"
-              :style="{ width: gutter + 'px' }"
-              tabindex="0" role="separator" aria-orientation="vertical"
-              :aria-label="side === 'left' ? '规则栏宽度' : '时间线宽度'"
-              :aria-valuemin="minimum[side]" :aria-valuemax="max[side]" :aria-valuenow="sizes[side]"
-              @pointerdown="start($event, side)" @pointermove="move" @lostpointercapture="stop"
-              @keydown="adjust($event, side)" />
-          </template>
-          <aside v-show="rightVisible" class="pane" aria-label="时间线面板" :style="{ width: sizes.right + 'px' }"><slot name="right" /></aside>
+    <div class="relative flex flex-1 min-h-0">
+      <aside v-show="logVisible || leftVisible" class="side" aria-label="时间线面板"
+        :style="{ width: sizes.left + 'px' }">
+        <div v-show="leftVisible" class="h-full overflow-auto">
+          <slot name="timeline" :collapse="() => collapse('left')" />
         </div>
+        <div v-if="!leftVisible" class="rail">
+          <button type="button" aria-label="展开时间线" title="展开时间线" @click="show('left')">
+            <el-icon><Timer /></el-icon><span>时间线</span>
+          </button>
+        </div>
+      </aside>
+
+      <template v-for="side in sides" :key="side">
+        <div v-if="!narrow && (side === 'left' ? leftVisible : rightVisible)"
+          class="splitter" :class="{ 'order-2': side === 'right' }"
+          :style="{ width: gutter + 'px' }"
+          tabindex="0" role="separator" aria-orientation="vertical"
+          :aria-label="side === 'left' ? '时间线宽度' : '文件与规则栏宽度'"
+          :aria-valuemin="minimum[side]" :aria-valuemax="max[side]" :aria-valuenow="sizes[side]"
+          @pointerdown="start($event, side)" @pointermove="move" @lostpointercapture="stop"
+          @keydown="adjust($event, side)" />
+      </template>
+
+      <div v-show="logVisible" class="order-1 flex flex-col flex-1 min-w-0 min-h-0"
+        :style="{ marginLeft: leftVisible ? 0 : railGap + 'px', marginRight: rightVisible ? 0 : railGap + 'px' }">
+        <div class="flex-1 overflow-auto min-h-0" data-testid="log-pane"><slot /></div>
         <slot name="bottom" />
       </div>
+
+      <aside v-show="logVisible || rightVisible" class="side order-3" aria-label="文件与规则面板"
+        :style="{ width: sizes.right + 'px' }">
+        <div v-if="!rightVisible" class="rail">
+          <button v-for="tab in tabs" :key="tab.id" type="button" :aria-label="'展开' + tab.label"
+            :title="'展开' + tab.label" @click="openTab(tab.id)">
+            <el-icon><component :is="tab.icon" /></el-icon><span>{{ tab.label }}</span>
+          </button>
+        </div>
+        <div v-show="rightVisible" class="flex flex-col h-full">
+          <div class="side-head">
+            <div role="tablist" aria-label="文件与规则" class="flex h-full">
+              <button v-for="tab in tabs" :id="'tab-' + tab.id" :key="tab.id" type="button"
+                role="tab" :aria-selected="selected === tab.id" :aria-controls="'panel-' + tab.id"
+                :tabindex="selected === tab.id ? 0 : -1" @click="openTab(tab.id)"
+                @keydown.left.prevent="switchTab" @keydown.right.prevent="switchTab">
+                <el-icon><component :is="tab.icon" /></el-icon>{{ tab.label }}
+              </button>
+            </div>
+            <button class="icon-button ml-auto" type="button" aria-label="收起文件与规则" title="收起文件与规则" @click="collapse('right')">
+              <el-icon><DArrowRight /></el-icon>
+            </button>
+          </div>
+          <div v-for="tab in tabs" v-show="selected === tab.id" :id="'panel-' + tab.id" :key="tab.id"
+            role="tabpanel" :aria-labelledby="'tab-' + tab.id" class="min-h-0 flex-1 overflow-auto">
+            <slot :name="tab.id" />
+          </div>
+        </div>
+        <button class="icon-button reset" :class="{ 'rail-reset': !rightVisible }" type="button"
+          title="恢复默认布局" aria-label="恢复默认布局" @click="selected = 'rules'; reset()">
+          <el-icon><RefreshLeft /></el-icon>
+        </button>
+      </aside>
     </div>
     <footer class="flex items-center flex-wrap gap-x-3 px-2 text-xs text-fg-muted tabular-nums" data-testid="status-bar">
       <slot name="status" />
@@ -38,18 +71,26 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { FolderOpened, Operation, Document, Timer, RefreshLeft } from '@element-plus/icons-vue'
+import { DArrowRight, FolderOpened, Operation, Timer, RefreshLeft } from '@element-plus/icons-vue'
 import { useWorkspaceLayout } from '../useWorkspaceLayout'
 
 const root = ref<HTMLElement>()
 const sides = ['left', 'right'] as const
-const { narrow, leftVisible, rightVisible, logVisible, sizes, minimum, max, gutter, show, toggle, reset,
+const { narrow, leftVisible, rightVisible, logVisible, sizes, minimum, max, gutter, railGap, show, collapse, reset,
   start, move, stop, adjust } = useWorkspaceLayout(root)
-const filesOpen = ref(false)
-function chooseLeft(files: boolean) {
-  if (filesOpen.value === files) toggle('left')
-  else show('left')
-  filesOpen.value = files
+const tabs = [
+  { id: 'files', label: '文件', icon: FolderOpened },
+  { id: 'rules', label: '规则', icon: Operation }
+] as const
+type Tab = typeof tabs[number]['id']
+const selected = ref<Tab>('rules')
+function openTab(tab: Tab) {
+  selected.value = tab
+  show('right')
+}
+function switchTab() {
+  openTab(selected.value === 'files' ? 'rules' : 'files')
+  document.getElementById('tab-' + selected.value)?.focus()
 }
 const emit = defineEmits<{ reveal: [] }>()
 watch(logVisible, visible => { if (visible) emit('reveal') }, { flush: 'post' })
@@ -57,21 +98,46 @@ defineExpose({ show })
 </script>
 
 <style scoped>
-.workspace-bar button {
+.side {
+  position: relative;
+  flex: none;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color);
+  border-radius: 10px;
+}
+.side-head {
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  background: var(--el-fill-color-light);
+  border-bottom: 1px solid var(--el-border-color);
+  padding-right: 5px;
+}
+button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  border-radius: 5px;
-  padding: 4px 6px;
-  font-size: 12px;
-  color: var(--el-text-color-regular);
+  font-size: 13px;
   cursor: pointer;
+  color: var(--el-text-color-regular);
 }
-.workspace-bar button:hover, .workspace-bar button[aria-pressed=true] {
+button:hover, [role=tab][aria-selected=true] {
   background: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
 }
-.pane { overflow: auto; min-height: 0; }
+[role=tab] { padding: 0 12px; border-bottom: 2px solid transparent; }
+[role=tab][aria-selected=true] { border-bottom-color: var(--el-color-primary); font-weight: 600; }
+.icon-button { width: 26px; height: 26px; border-radius: 5px; }
+.reset { position: absolute; right: 34px; top: 7px; }
+.rail-reset { right: 2px; top: auto; bottom: 4px; }
+.rail { display: flex; flex-direction: column; gap: 5px; padding: 3px 0; height: 100%; background: var(--el-fill-color-light); }
+.rail button { flex-direction: column; padding: 9px 0; gap: 7px; border-radius: 5px; }
+.rail .el-icon { font-size: 16px; }
+.rail span { writing-mode: vertical-rl; letter-spacing: 2px; font-size: 12px; }
 .splitter { cursor: col-resize; touch-action: none; display: grid; place-items: center; flex-shrink: 0; user-select: none; }
 .splitter::before { content: ''; width: 3px; height: 36px; border-radius: 3px; background: var(--el-border-color); }
 .splitter:is(:hover,:active,:focus-visible)::before { background: var(--el-color-primary); height: 100%; }

@@ -50,6 +50,7 @@ test('large local log keeps full search counts with sampled timeline markers', a
   await field.press('Shift+Enter')
   await expect(dock.locator('[aria-current=true]')).toContainText('L900000')
   await expect(dock.locator('[aria-current=true]')).toBeInViewport()
+  await expect(dock.locator('[aria-current=true]').getByTestId('result-index')).toHaveText('#1796400')
   await field.press('Enter')
   await expect(dock.locator('[aria-current=true]')).toContainText('L2')
   await expect(dock.locator('[aria-current=true]')).toBeInViewport()

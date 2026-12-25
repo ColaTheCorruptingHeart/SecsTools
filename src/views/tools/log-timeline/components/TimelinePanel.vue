@@ -1,7 +1,11 @@
 <template>
-  <div class="bg-surface rounded-xl border border-border shadow-sm flex flex-col overflow-hidden min-h-[380px] h-full">
+  <div class="flex flex-col overflow-hidden min-h-[380px] h-full">
     <div class="bg-fill-light border-b border-border font-medium text-sm flex flex-col text-fg-regular shrink-0">
-      <div class="p-2 px-4 flex justify-between items-center">
+      <div class="h-10 px-2 flex gap-1 justify-between items-center">
+        <button type="button" title="收起时间线" aria-label="收起时间线" @click="emit('collapse')"
+          class="flex items-center gap-1 cursor-pointer rounded p-1 text-xs hover:text-primary hover:bg-primary-soft">
+          <el-icon><DArrowLeft /></el-icon>时间线
+        </button>
         <button class="text-xs text-primary cursor-pointer" :aria-pressed="compact" @click="compact = !compact">
           {{ compact ? '标准模式' : '紧凑模式' }}
         </button>
@@ -147,7 +151,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { CircleCheck, CircleClose, Connection, Download, PriceTag } from '@element-plus/icons-vue'
+import { DArrowLeft, CircleCheck, CircleClose, Connection, Download, PriceTag } from '@element-plus/icons-vue'
 import { emptyFilters, labels, type Filters } from '../filters'
 import TimelineFilters from './TimelineFilters.vue'
 import type { RangeMarkerKind, TimelineItem } from '../types'
@@ -172,6 +176,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  collapse: []
   jump: [lineNumber: number]
   flashMessageBlock: [lineNumber: number]
   toggleItemChecked: [payload: { key: string, checked: boolean, shiftKey: boolean }]

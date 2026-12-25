@@ -22,7 +22,8 @@
         <VirtualRows v-else :count="result.count" :height="32" :current="current" :row-at="preview" v-slot="{ index, row }">
           <button class="result-row" :class="{ grouped: row.first }"
             :aria-current="index === current" @click="pick(index)">
-            <span class="text-fg-muted shrink-0 w-28">{{ row.label }}</span>
+            <span class="result-index" data-testid="result-index" :style="{ width: (String(result.count).length + 1) + 'ch' }">#{{ index + 1 }}</span>
+            <span class="result-group text-fg-muted shrink-0">{{ row.label }}</span>
             <span class="font-mono shrink-0">L{{ row.line }}</span>
             <span class="truncate font-mono">{{ row.before }}<mark>{{ row.hit }}</mark>{{ row.after }}</span>
           </button>
@@ -71,7 +72,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { Text } from '@codemirror/state'
 import { FullScreen } from '@element-plus/icons-vue'
 import type { LogSearch } from '../useLogSearch'
@@ -112,6 +113,10 @@ const related = computed(() => {
 function select(label: string) {
   tab.value = label === tab.value ? '' : label
   if (!tab.value) maximized.value = false
+  if (tab.value === '搜索结果' && result.value.count) {
+    // 面板展开后编辑器高度变小，重新定位当前命中，避免被面板挡住。
+    void nextTick(() => props.search.move(0))
+  }
 }
 function jump(line: number, column = 1) {
   maximized.value = false
@@ -150,10 +155,14 @@ watch(() => props.doc, doc => {
 button { flex-shrink: 0; padding: 6px 9px; cursor: pointer; }
 button:hover, [aria-current=true], [aria-pressed=true] { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
 .result-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; text-align: left; }
+.result-index { flex: none; text-align: right; color: var(--el-text-color-secondary); font-family: monospace; }
+.result-row[aria-current=true] .result-index { color: var(--el-color-primary); }
+.result-group { min-width: 9.5rem; }
 .grouped { border-top: 1px solid var(--el-border-color-lighter); }
 @container (max-width: 420px) {
   button { padding: 5px 6px; }
   .result-row { gap: 4px; }
+  .result-group { min-width: 0; max-width: 40%; line-height: 13px; font-size: 10px; }
 }
 mark { background: #fde68a; color: #422006; }
 </style>

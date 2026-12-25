@@ -1,5 +1,5 @@
 ﻿<template>
-  <div class="bg-surface rounded-xl border border-border shadow-sm flex flex-col h-full min-h-[420px] overflow-hidden">
+  <div class="flex flex-col h-full min-h-[420px] overflow-hidden">
     <div class="bg-fill-light border-b border-border p-2 flex items-center justify-between text-sm font-medium">
       <span>CEID 来源 · {{ sources.filter(row => row.enabled).length }}</span>
       <el-button size="small" type="primary" plain @click="emit('openCustomCeid')">管理来源</el-button>

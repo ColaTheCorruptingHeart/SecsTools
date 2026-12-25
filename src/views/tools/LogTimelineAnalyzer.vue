@@ -12,8 +12,8 @@
   >
     <WorkspaceLayout ref="workspace" @reveal="viewRef?.requestMeasure()">
       <template #files>
-        <div class="rounded-xl bg-surface border border-border h-full overflow-auto text-xs">
-          <h3 class="p-3 bg-fill-light border-b border-border">文件 · 按文件名合并</h3>
+        <div class="h-full overflow-auto text-xs">
+          <h3 class="px-3 py-2 text-fg-muted border-b border-border">按文件名合并 · {{ files.length }} 个文件</h3>
           <p v-if="!files.length" class="p-3 text-fg-muted">尚未加载日志</p>
           <button v-for="(file, i) in files" :key="i" class="file-entry" :aria-current="currentFile === file"
             :disabled="file.endLine < file.startLine" @click="jumpToLine(file.startLine)">
@@ -42,7 +42,7 @@
           {{ currentFile.name }} · 原行 {{ cursorLine - currentFile.startLine + 1 }} · 合并行 {{ cursorLine }}
         </span>
       </template>
-      <template #left>
+      <template #rules>
         <RulesPanel
           :sources="ceidExtractors"
           :rules-list="rulesList"
@@ -113,7 +113,7 @@
         </template>
       </LogViewerPanel>
 
-      <template #right>
+      <template #timeline="{ collapse }">
         <TimelinePanel
           ref="timelinePanelRef"
           :items="filteredTimelineData"
@@ -134,6 +134,7 @@
           @toggleItemChecked="toggleTimelineItemChecked"
           @timelineContextAction="handleTimelineContextAction"
           @timelineContextMenuOpened="closeMessageBlockContextMenu"
+          @collapse="collapse"
           @jump="jumpToLine"
           @flash-message-block="flashMessageBlockByLine"
           @exportLogs="exportMatchedLogs"
@@ -1273,7 +1274,7 @@ const handleLogDoubleClick = (event: MouseEvent, view: EditorView) => {
     return false
   }
 
-  workspace.value?.show('right')
+  workspace.value?.show('left')
   void nextTick(() => timelinePanelRef.value?.centerAndFlashItem(getTimelineItemKey(item)))
   return true
 }
