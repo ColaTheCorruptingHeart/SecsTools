@@ -10,7 +10,10 @@
       </button>
       <button v-if="tab" aria-label="收起分析面板" @click="select(tab)">×</button>
     </div>
-    <div v-if="tab" class="min-h-0 overflow-auto flex-1">
+    <div v-show="tab === '场景与区间'" class="min-h-0 overflow-auto flex-1">
+      <slot name="bookmarks" :jump="jump" />
+    </div>
+    <div v-if="tab && tab !== '场景与区间'" class="min-h-0 overflow-auto flex-1">
       <template v-if="tab === '搜索结果'">
         <div v-if="!result.count" class="p-3">
           {{ search.busy.value ? '搜索中…' : search.error.value || (search.active.value ? '没有匹配的文本' : '请先按 Ctrl+F 搜索日志') }}
@@ -91,7 +94,7 @@ const props = defineProps<{
   findBlock: (line: number) => LogMessageBlock | null
 }>()
 const emit = defineEmits<{ jump: [line: number, column?: number], reveal: [] }>()
-const tabs = ['搜索结果', '报文详情', '诊断', 'SML 树', '规则预览']
+const tabs = ['搜索结果', '报文详情', '诊断', 'SML 树', '规则预览', '场景与区间']
 const tab = ref('')
 const maximized = ref(false)
 const { result, current } = props.search

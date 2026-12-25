@@ -25,7 +25,12 @@
       <template #bottom>
         <AnalysisDock :transactions="transactions" :diagnostics="diagnostics" :request="createParseWorkerRequest" :doc="logContent ? viewRef?.state.doc : undefined" :search="search" :file="currentFile"
           :block="findHoveredMessageBlock(cursorLine)" :blocks="logMessageBlocks" :events="timelineData"
-          :names="sourceNames" :find-block="findHoveredMessageBlock" @jump="jumpToLine" @reveal="workspace?.show('log')" />
+          :names="sourceNames" :find-block="findHoveredMessageBlock" @jump="jumpToLine" @reveal="workspace?.show('log')">
+          <template #bookmarks="{ jump }">
+            <AnalysisBookmarks v-model:filters="filters" :search="search" :start="rangeStartBlock" :end="rangeEndBlock"
+              :content="logContent" @range="restoreRange" @jump="jump" />
+          </template>
+        </AnalysisDock>
       </template>
       <template #status>
         <span>{{ files.length }} 文件</span>
@@ -260,6 +265,7 @@
 
 <script setup lang="ts">
 import { ref, shallowRef, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import AnalysisBookmarks from './log-timeline/components/AnalysisBookmarks.vue'
 import AnalysisDock from './log-timeline/components/AnalysisDock.vue'
 import WorkspaceLayout from './log-timeline/components/WorkspaceLayout.vue'
 import { useRouter } from 'vue-router'
@@ -1148,6 +1154,12 @@ const markContextMenuBlockAsRangeEnd = () => {
   updateRangeMarkHighlights()
   closeMessageBlockContextMenu()
   ElMessage.success('已标记区间结束点')
+}
+
+function restoreRange(start: LogMessageBlock, end: LogMessageBlock) {
+  rangeStartBlock.value = start
+  rangeEndBlock.value = end
+  updateRangeMarkHighlights()
 }
 
 const clearRangeMarkers = (showMessage = false) => {
