@@ -23,7 +23,7 @@
         </div>
       </template>
       <template #bottom>
-        <AnalysisDock :doc="logContent ? viewRef?.state.doc : undefined" :search="search" :file="currentFile"
+        <AnalysisDock :diagnostics="diagnostics" :request="createParseWorkerRequest" :doc="logContent ? viewRef?.state.doc : undefined" :search="search" :file="currentFile"
           :block="findHoveredMessageBlock(cursorLine)" :blocks="logMessageBlocks" :events="timelineData"
           :names="sourceNames" :find-block="findHoveredMessageBlock" @jump="jumpToLine" @reveal="workspace?.show('log')" />
       </template>
@@ -2183,16 +2183,17 @@ const applyRulesAndParse = () => {
   }, 100)
 }
 
-const jumpToLine = async (lineNumber: number) => {
+const jumpToLine = async (lineNumber: number, column = 1) => {
   workspace.value?.show('log')
   await nextTick()
   if (viewRef.value && lineNumber > 0) {
     const doc = viewRef.value.state.doc
     if (lineNumber <= doc.lines) {
       const lineData = doc.line(lineNumber)
+      const anchor = Math.min(lineData.to, lineData.from + Math.max(0, column - 1))
       viewRef.value.dispatch({
-        selection: { anchor: lineData.from },
-        effects: EditorView.scrollIntoView(lineData.from, { y: 'center' })
+        selection: { anchor },
+        effects: EditorView.scrollIntoView(anchor, { y: 'center' })
       })
     }
   }

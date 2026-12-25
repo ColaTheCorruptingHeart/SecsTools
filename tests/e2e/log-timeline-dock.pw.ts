@@ -26,3 +26,22 @@ test('groups search results, jumps to a hit and inspects all rules on that messa
   await dock.getByText('报文详情').click()
   await expect(dock).toContainText('没有命中')
 })
+
+test('inspects a tree, previews rules and jumps to a diagnostic', async ({ page }) => {
+  const dock = page.getByRole('region', { name: '分析面板' })
+  await dock.getByText('SML 树').click()
+  await dock.getByRole('button', { name: /\[0\]\[1\].*1001/ }).click()
+  await expect(page.getByTestId('status-bar')).toContainText('合并行 4')
+  await dock.getByText('规则预览').click()
+  await expect(dock).toContainText('命中 LotStart')
+  await dock.getByLabel('使用自填样本').check()
+  await dock.getByLabel('验证样本').fill('S6F11 W\n<L,0>')
+  await expect(dock).toContainText('路径缺失')
+  await page.locator('input[accept=".log,.txt"]').setInputFiles({
+    name: 'broken.log', mimeType: 'text/plain', buffer: Buffer.from('10:00:00 RECV S6F11 W\n<L,1')
+  })
+  await expect(page.getByTestId('status-bar')).toContainText('1 诊断')
+  await dock.getByText('诊断').click()
+  await dock.getByText('错误').click()
+  await expect(page.getByTestId('status-bar')).toContainText('合并行 2')
+})

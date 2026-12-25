@@ -24,6 +24,18 @@
           </button>
         </VirtualRows>
       </template>
+      <template v-else-if="tab === '诊断'">
+        <p v-if="!diagnostics.length" class="p-3">本次规则分析未产生 SML 诊断</p>
+        <VirtualRows v-else :count="diagnostics.length" :height="32" v-slot="{ index }">
+          <button v-for="item in [diagnostics[index]!]" :key="index" class="result-row truncate" :title="item.message"
+            @click="jump(item.line, item.column)">
+            <span :class="item.severity === 'error' ? 'text-danger' : 'text-warning'">{{ item.severity === 'error' ? '错误' : '警告' }}</span>
+            L{{ item.line }} C{{ item.column }} · {{ item.sfName }} · {{ item.message }}
+          </button>
+        </VirtualRows>
+      </template>
+      <MessageInspector v-else-if="tab === 'SML 树' || tab === '规则预览'" :preview="tab === '规则预览'"
+        :doc="doc" :block="block" :events="events" :request="request" @jump="jump" />
       <div v-else-if="tab === '报文详情'" class="p-2">
         <p v-if="!block">请在原文或时间线选择报文</p>
         <template v-else>
@@ -49,12 +61,15 @@ import { computed, ref, watch } from 'vue'
 import type { Text } from '@codemirror/state'
 import { FullScreen } from '@element-plus/icons-vue'
 import type { LogSearch } from '../useLogSearch'
-import type { TimelineItem, LogMessageBlock } from '../types'
+import MessageInspector from './MessageInspector.vue'
+import type { TimelineItem, LogMessageBlock, TimelineParseDiagnostic, LogTimelineWorkerRequest } from '../types'
 import type { LogFileSource } from '../files'
 import { firstVisibleHit, hitAt } from '../search'
 import VirtualRows from './VirtualRows.vue'
 
 const props = defineProps<{
+  diagnostics: TimelineParseDiagnostic[]
+  request: (text: string) => LogTimelineWorkerRequest
   doc?: Text
   search: LogSearch
   file?: LogFileSource
@@ -64,8 +79,8 @@ const props = defineProps<{
   names: Map<string, string>
   findBlock: (line: number) => LogMessageBlock | null
 }>()
-const emit = defineEmits<{ jump: [line: number], reveal: [] }>()
-const tabs = ['搜索结果', '报文详情']
+const emit = defineEmits<{ jump: [line: number, column?: number], reveal: [] }>()
+const tabs = ['搜索结果', '报文详情', '诊断', 'SML 树', '规则预览']
 const tab = ref('')
 const maximized = ref(false)
 const { result, current } = props.search
@@ -78,9 +93,9 @@ function select(label: string) {
   tab.value = label === tab.value ? '' : label
   if (!tab.value) maximized.value = false
 }
-function jump(line: number) {
+function jump(line: number, column = 1) {
   maximized.value = false
-  emit('jump', line)
+  emit('jump', line, column)
 }
 function pick(index: number) {
   maximized.value = false
