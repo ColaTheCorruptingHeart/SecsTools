@@ -56,12 +56,54 @@ test('large local log keeps full search counts with sampled timeline markers', a
   await expect(dock.locator('[aria-current=true]')).toBeInViewport()
 })
 
+test('reaches the final event of 1,000,000 in both modes and navigates the last message', async ({ page }) => {
+  test.skip(!process.env.TIMELINE_STRESS, 'Set TIMELINE_STRESS=1 to generate 2 million lines')
+  test.setTimeout(180_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tools/log-timeline-analyzer')
+  await page.locator('input[accept=".json"]').setInputFiles('docs/log-timeline/legacy-rules.json')
+  await expect(page.getByText('LotStart', { exact: true })).toBeVisible()
+  await page.locator('input[accept=".log,.txt"]').evaluate((input: HTMLInputElement) => {
+    const msg = '10:00:00.001 RECV S6F11 W\n<L,3 <U4 1>\n<U4 1001>\n<A "LOT001">>.\n'
+    const dt = new DataTransfer()
+    dt.items.add(new File([msg.repeat(500000).trimEnd()], 'dense.log'))
+    input.files = dt.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await expect(page.getByText(/大文件可能需要较长时间/)).toBeVisible({ timeout: 30000 })
+  await expect(page.getByTestId('event-count')).toHaveText('1000000 / 1000000 个事件', { timeout: 90000 })
+  await expect(page.getByTestId('status-bar')).toContainText('500000 条命中报文')
+  const list = page.getByRole('listbox', { name: 'SECS 日志时间线' })
+  const sequence = page.getByTestId('timeline-item-sequence')
+  const last = sequence.filter({ hasText: /^#1000000$/ })
+  await list.evaluate(el => {
+    const wrap = el.closest('.el-scrollbar__wrap')!
+    wrap.scrollTop = wrap.scrollHeight
+  })
+  await expect(last).toBeInViewport()
+  await last.click()
+  await expect(page.getByTestId('status-bar')).toContainText('合并行 1999999')
+  await list.press('ArrowUp')
+  await expect(list.locator('[aria-selected=true]')).toContainText('#999999')
+  await list.press('ArrowDown')
+  await expect(last).toBeInViewport()
+  for (const name of ['紧凑模式', '标准模式']) {
+    await page.getByRole('button', { name }).click()
+    await expect(last).toBeInViewport()
+  }
+  await list.evaluate(el => { el.closest('.el-scrollbar__wrap')!.scrollTop = 0 })
+  await expect(sequence.first()).toHaveText('#1')
+  await page.locator('.cm-line').filter({ hasText: '1001' }).last().dblclick()
+  await expect(sequence.filter({ hasText: '#999999' })).toBeInViewport()
+  expect(await sequence.count()).toBeLessThan(50)
+})
+
 test('rejects files over the byte or line ceiling', async ({ page }) => {
   test.skip(!process.env.TIMELINE_STRESS, 'Set TIMELINE_STRESS=1 for file limits')
   await page.goto('/tools/log-timeline-analyzer')
   for (const kind of ['bytes', 'lines']) {
     await page.locator('input[accept=".log,.txt"]').evaluate((input: HTMLInputElement, mode) => {
-      const data = mode === 'bytes' ? new Uint8Array(100 * 1024 * 1024 + 1) : '\n'.repeat(900000)
+      const data = mode === 'bytes' ? new Uint8Array(250 * 1024 * 1024 + 1) : '\n'.repeat(2_000_000)
       const transfer = new DataTransfer()
       transfer.items.add(new File([data], 'too-large.txt'))
       input.files = transfer.files

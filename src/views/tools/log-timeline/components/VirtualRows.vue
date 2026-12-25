@@ -1,6 +1,6 @@
 <template>
   <el-scrollbar ref="scrollbar" @scroll="measure">
-    <div class="relative overflow-hidden" :style="{ height: track + 'px' }">
+    <div class="relative overflow-hidden" :style="{ height: scroll.track + 'px' }">
       <div v-for="i in indices" :key="i" class="absolute inset-x-0" :style="{ top: i * height - offset + 'px', height: height + 'px' }">
         <slot :index="i" :row="rowAt(i)" />
       </div>
@@ -11,17 +11,14 @@
 <script setup lang="ts" generic="T">
 import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import type { ScrollbarInstance } from 'element-plus'
+import { virtualScroll } from '../virtualScroll'
 const props = defineProps<{ count: number, height: number, current?: number, rowAt: (index: number) => T }>()
 const scrollbar = ref<ScrollbarInstance>()
 const viewport = computed(() => scrollbar.value?.wrapRef)
 const top = ref(0)
 const size = ref(0)
-// 每行可能命中多次。限制物理滚动高度，避免浏览器截断超长结果集。
-const total = computed(() => props.height * props.count)
-const track = computed(() => Math.min(total.value, 16_000_000))
-const scale = computed(() => total.value <= track.value ? 1 :
-  (total.value - size.value) / Math.max(1, track.value - size.value))
-const offset = computed(() => Math.round(top.value * (scale.value - 1)))
+const scroll = computed(() => virtualScroll(props.height * props.count, size.value))
+const offset = computed(() => Math.round(top.value * (scroll.value.scale - 1)))
 const indices = computed(() => {
   const start = top.value + offset.value
   const first = Math.max(0, Math.floor(start / props.height) - 4)
@@ -37,9 +34,9 @@ function reveal() {
   const el = viewport.value
   if (!el || props.current == null) return
   const y = props.current * props.height
-  const start = el.scrollTop * scale.value
+  const start = el.scrollTop * scroll.value.scale
   if (y < start || y + props.height > start + el.clientHeight) {
-    el.scrollTop = Math.max(0, (y - (el.clientHeight - props.height) / 2) / scale.value)
+    el.scrollTop = Math.max(0, (y - (el.clientHeight - props.height) / 2) / scroll.value.scale)
   }
   measure()
 }

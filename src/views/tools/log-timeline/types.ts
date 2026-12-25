@@ -84,7 +84,8 @@ export interface LogTimelineWorkerRequest {
 }
 
 export type LogTimelineWorkerResponse =
-  | ({ type: 'success' } & LogTimelineAnalysisResult)
+  | ({ type: 'batch'; total: number } & Omit<LogTimelineAnalysisResult, 'messageCount'>)
+  | { type: 'success' }
   | { type: 'error'; error: string }
 
 export interface ExportedMatchedBlock {

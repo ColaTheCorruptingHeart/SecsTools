@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="min-w-0 bg-surface rounded-xl border border-border shadow-sm flex flex-col overflow-hidden min-h-[260px] h-full">
     <div class="bg-fill-light border-b border-border px-3 py-2 flex flex-wrap items-center justify-between gap-1">
       <div class="flex min-w-0 items-center gap-2 text-sm">
@@ -12,26 +12,19 @@
     <slot name="search"></slot>
     <div class="flex-1 min-h-0 overflow-hidden relative group">
       <div
-        v-if="logContent !== null && performanceHint"
+        v-if="doc && performanceHint"
         class="pointer-events-none absolute top-3 right-4 z-20 rounded bg-fill-dark px-2 py-1 text-[11px] text-fg shadow-sm"
       >
         {{ performanceHint }}
       </div>
 
-      <Codemirror
-        v-if="logContent !== null"
-        v-model="logContentModel"
-        :style="{ height: '100%' }"
-        :extensions="extensions"
-        @ready="emit('ready', $event)"
-        @scroll="emit('scroll')"
-      />
+      <div v-if="doc" ref="host" class="h-full" @wheel.passive="emit('wheel')" />
       <div v-else class="h-full flex items-center justify-center text-fg-placeholder text-sm">
-        请点击上方按钮加载日志文件，支持多文件导入
+        <div class="text-center">点击上方按钮或拖入日志文件<br />合计最多 {{ maxLines }} 行、{{ maxMiB }} MiB</div>
       </div>
 
       <div
-        v-if="logContent !== null && markerItems.length > 0 && hasView"
+        v-if="doc && markerItems.length > 0 && hasView"
         class="absolute top-0 right-0 w-3.5 pointer-events-none z-10 opacity-100 transition-opacity"
         :style="{ bottom: bottomOffset + 'px' }"
       >
@@ -49,14 +42,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { Codemirror } from 'vue-codemirror'
-import type { Extension } from '@codemirror/state'
+import { ref, watch } from 'vue'
+import { DEFAULT_CONFIG } from 'vue-codemirror'
+import { EditorState, type Extension, type Text } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import type { TimelineItem } from '../types'
+import { LOG_TIMELINE_LIMITS } from '../config'
+
+const maxLines = LOG_TIMELINE_LIMITS.importMaxLines.toLocaleString()
+const maxMiB = LOG_TIMELINE_LIMITS.importMaxBytes / 1024 / 1024
 
 const props = defineProps<{
-  logContent: string | null
+  doc: Text | null
   logFileName: string
   extensions: Extension[]
   markerItems: TimelineItem[]
@@ -68,15 +65,26 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  'update:logContent': [value: string]
+  dispose: []
   ready: [payload: { view: EditorView }]
-  scroll: []
+  wheel: []
 }>()
 
-const logContentModel = computed({
-  get: () => props.logContent ?? '',
-  set: (value: string) => {
-    emit('update:logContent', value)
-  }
-})
+const host = ref<HTMLElement>()
+// 直接使用构建好的 Text，避免字符串 v-model 再次拆行。保留原有默认快捷键和选区行为。
+watch([host, () => props.doc], ([parent, doc], _, cleanup) => {
+  if (!parent || !doc) return
+  const view = new EditorView({
+    parent, doc,
+    extensions: [
+      DEFAULT_CONFIG.extensions ?? [], props.extensions, EditorState.tabSize.of(2),
+      EditorView.theme({ '&': { height: '100%' } })
+    ]
+  })
+  emit('ready', { view })
+  cleanup(() => {
+    view.destroy()
+    emit('dispose')
+  })
+}, { flush: 'post' })
 </script>

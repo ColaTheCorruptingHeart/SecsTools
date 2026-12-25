@@ -1,11 +1,11 @@
-﻿import {
+import {
   matchHeaderLine,
   matchStandaloneSfLine,
   matchTimePrefixLine
 } from './log-dialect'
 import type { LogMessageBlock, SecsLogDialect } from './types'
 
-export const splitLogLines = (content: string) => content.split(/\r?\n/)
+export const splitLogLines = (content: string) => content.includes('\r') ? content.split(/\r?\n/) : content.split('\n')
 
 export function buildLogMessageBlocks(lines: string[]) {
   const blocks: LogMessageBlock[] = []
@@ -28,7 +28,8 @@ export function buildLogMessageBlocks(lines: string[]) {
 
   for (let index = 0; index < lines.length; index += 1) {
     const lineTrim = lines[index]?.trim() || ''
-    if (!lineTrim) {
+    // SML 节点和结束符不可能是时间头或独立 SxFy 行。
+    if (!lineTrim || lineTrim[0] === '<' || lineTrim[0] === '>') {
       continue
     }
 

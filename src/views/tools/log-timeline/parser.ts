@@ -71,25 +71,26 @@ export function analyzeLogTimelineDetailed(
   let preferredDialect: LogDialect | null = null
 
   blocks.forEach((block, messageId) => {
-    const rawLines = lines.slice(block.startLine - 1, block.endLine)
     let time = ''
     let sfName = ''
     let pendingTime = ''
-    for (const rawLine of rawLines) {
-      const lineTrim = rawLine.trim()
+    for (let line = block.startLine; line <= block.endLine; line++) {
+      const lineTrim = lines[line - 1]!.trim()
       const headerMatch = matchHeaderLine(lineTrim, preferredDialect)
-      const timePrefixMatch = matchTimePrefixLine(lineTrim, preferredDialect)
-      const sfMatch = matchStandaloneSfLine(lineTrim, preferredDialect)
       if (headerMatch) {
         preferredDialect = headerMatch.dialect
         time = headerMatch.value.time
         sfName = headerMatch.value.sfName
         break
       }
+      const timePrefixMatch = matchTimePrefixLine(lineTrim, preferredDialect)
       if (timePrefixMatch) {
         preferredDialect = timePrefixMatch.dialect
         pendingTime = timePrefixMatch.value
-      } else if (sfMatch) {
+        continue
+      }
+      const sfMatch = matchStandaloneSfLine(lineTrim, preferredDialect)
+      if (sfMatch) {
         preferredDialect = sfMatch.dialect
         sfName = sfMatch.value
         time = pendingTime
@@ -108,7 +109,7 @@ export function analyzeLogTimelineDetailed(
     })
     const activeSources = sources.get(sfName)
     if (!valueSxFyRules.length && !activeSources) return
-    const parsed = parseSmlTree(rawLines.join('\n'))
+    const parsed = parseSmlTree(lines.slice(block.startLine - 1, block.endLine).join('\n'))
     parsed.diagnostics.forEach(diagnostic => {
       diagnostics.push({
         blockStartLine: block.startLine,

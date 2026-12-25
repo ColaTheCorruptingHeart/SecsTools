@@ -9,7 +9,7 @@
         <button class="text-xs text-primary cursor-pointer" :aria-pressed="compact" @click="compact = !compact">
           {{ compact ? '标准模式' : '紧凑模式' }}
         </button>
-        <span class="font-mono text-xs tabular-nums" data-testid="event-count">{{ selectableItems.length }} / {{ events.length }} 个事件</span>
+        <span class="font-mono text-xs tabular-nums" data-testid="event-count">{{ visibleCount }} / {{ events.length }} 个事件</span>
         <el-button size="small" link type="primary" @click="filters = emptyFilters()">重置筛选</el-button>
       </div>
       <TimelineFilters v-model="filters" :events="events" :names="sourceNames" />
@@ -18,14 +18,14 @@
     <el-scrollbar ref="timelineScroll" class="flex-1 min-h-0" @scroll="handleViewportScroll" view-class="min-h-full">
       <div
         ref="timelineList"
-        class="timeline-viewport py-4 pl-4 pr-2"
+        class="timeline-viewport pl-4 pr-2"
         tabindex="0"
         role="listbox"
         aria-label="SECS 日志时间线"
         @keydown="handleTimelineKeydown"
         @contextmenu.prevent="openTimelineContextMenu(null, $event)"
       >
-        <div v-if="items.length" :style="{ height: totalListHeight + 'px', position: 'relative' }">
+        <div v-if="items.length" class="relative overflow-hidden" :style="{ height: scroll.track + 'px' }">
           <div
             v-for="virtualItem in visibleItems"
             :key="getItemKey(virtualItem.item)"
@@ -48,7 +48,7 @@
                 'timeline-item--range-marker': isRangeMarker(virtualItem.item)
               }"
               :style="{ borderLeftColor: getItemMarkerColor(virtualItem.item) }"
-              @click="handleItemClick(virtualItem.item)"
+              @click="handleItemClick(virtualItem.sequence - 1)"
               @dblclick="emit('flashMessageBlock', virtualItem.item.line)"
               @contextmenu.prevent.stop="openTimelineContextMenu(virtualItem.item, $event)"
             >
@@ -129,10 +129,10 @@
       @click.stop
       @contextmenu.prevent.stop
     >
-      <button class="timeline-context-menu__item secs-context-menu__item" type="button" role="menuitem" :disabled="!selectableItems.length" @click="handleContextMenuAction('selectAll')">
+      <button class="timeline-context-menu__item secs-context-menu__item" type="button" role="menuitem" :disabled="!visibleCount" @click="handleContextMenuAction('selectAll')">
         <el-icon><CircleCheck /></el-icon><span>全选</span>
       </button>
-      <button class="timeline-context-menu__item secs-context-menu__item" type="button" role="menuitem" :disabled="!selectableItems.length" @click="handleContextMenuAction('clearAll')">
+      <button class="timeline-context-menu__item secs-context-menu__item" type="button" role="menuitem" :disabled="!visibleCount" @click="handleContextMenuAction('clearAll')">
         <el-icon><CircleClose /></el-icon><span>取消全选</span>
       </button>
       <button class="timeline-context-menu__item secs-context-menu__item" type="button" role="menuitem" :disabled="!isSelectableContextItem || !timelineContextMenu.item?.sxFy" @click="handleContextMenuAction('selectSameSxFy')">
@@ -156,6 +156,7 @@ import type { ScrollbarInstance } from 'element-plus'
 import { DArrowRight, CircleCheck, CircleClose, Connection, Download, PriceTag } from '@element-plus/icons-vue'
 import { emptyFilters, labels, type Filters } from '../filters'
 import TimelineFilters from './TimelineFilters.vue'
+import { virtualScroll } from '../virtualScroll'
 import type { RangeMarkerKind, TimelineItem } from '../types'
 
 const compact = ref(false)
@@ -164,6 +165,7 @@ const OVERSCAN_COUNT = 6
 
 const props = defineProps<{
   items: TimelineItem[]
+  visibleCount: number
   selectedItemKeys: string[]
   events: TimelineItem[]
   sourceNames: Map<string, string>
@@ -194,10 +196,6 @@ const selectedItemKeySet = computed(() => {
   return new Set(props.selectedItemKeys)
 })
 
-const selectableItems = computed(() => {
-  return props.items.filter(item => item.type !== 'RangeMarker')
-})
-
 const isSelectableContextItem = computed(() => {
   return Boolean(timelineContextMenu.value.item && timelineContextMenu.value.item.type !== 'RangeMarker')
 })
@@ -225,6 +223,7 @@ const timelineViewportRef = computed(() => timelineScroll.value?.wrapRef)
 const viewportHeight = ref(0)
 const scrollTop = ref(0)
 const currentItemKey = ref('')
+let currentIndex = -1
 const timelineContextMenu = ref<{
   visible: boolean
   left: number
@@ -241,13 +240,16 @@ let resizeObserver: ResizeObserver | null = null
 const flashingItemKey = ref('')
 let flashTimer: number | undefined
 
+const listPadding = 16
+const scroll = computed(() => virtualScroll(props.items.length * itemHeight.value + 2 * listPadding, viewportHeight.value))
+const offset = computed(() => Math.round(scrollTop.value * (scroll.value.scale - 1)))
 const visibleRange = computed(() => {
   if (!props.items.length) {
     return { start: 0, end: 0 }
   }
 
   const visibleCount = Math.max(1, Math.ceil((viewportHeight.value || itemHeight.value) / itemHeight.value))
-  const start = Math.max(0, Math.floor(scrollTop.value / itemHeight.value) - OVERSCAN_COUNT)
+  const start = Math.max(0, Math.floor((scrollTop.value + offset.value - listPadding) / itemHeight.value) - OVERSCAN_COUNT)
   const end = Math.min(props.items.length, start + visibleCount + OVERSCAN_COUNT * 2)
 
   return { start, end }
@@ -260,14 +262,17 @@ const visibleItems = computed(() => {
     return {
       item,
       sequence: absoluteIndex + 1,
-      top: absoluteIndex * itemHeight.value
+      top: listPadding + absoluteIndex * itemHeight.value - offset.value
     }
   })
 })
 
-const totalListHeight = computed(() => {
-  return props.items.length * itemHeight.value
-})
+function scrollToPosition(y: number) {
+  const viewport = timelineViewportRef.value
+  if (!viewport) return
+  viewport.scrollTop = Math.max(0, y / scroll.value.scale)
+  scrollTop.value = viewport.scrollTop
+}
 
 const lastCheckboxClick = ref<{ key: string, shiftKey: boolean } | null>(null)
 
@@ -362,21 +367,11 @@ const revealItem = (itemIndex: number) => {
     return
   }
 
-  const itemTop = itemIndex * itemHeight.value
+  const itemTop = listPadding + itemIndex * itemHeight.value
   const itemBottom = itemTop + itemHeight.value
-  const viewportBottom = viewport.scrollTop + viewport.clientHeight
-  let nextScrollTop = viewport.scrollTop
-
-  if (itemTop < viewport.scrollTop) {
-    nextScrollTop = itemTop
-  } else if (itemBottom > viewportBottom) {
-    nextScrollTop = itemBottom - viewport.clientHeight
-  }
-
-  if (nextScrollTop !== viewport.scrollTop) {
-    viewport.scrollTop = nextScrollTop
-    scrollTop.value = nextScrollTop
-  }
+  const top = viewport.scrollTop * scroll.value.scale
+  if (itemTop < top) scrollToPosition(itemTop - listPadding)
+  else if (itemBottom > top + viewport.clientHeight) scrollToPosition(itemBottom + listPadding - viewport.clientHeight)
 }
 
 const selectItemAtIndex = (itemIndex: number) => {
@@ -385,12 +380,15 @@ const selectItemAtIndex = (itemIndex: number) => {
     return
   }
 
+  currentIndex = itemIndex
   currentItemKey.value = props.getItemKey(item)
   revealItem(itemIndex)
   emit('jump', item.line)
 }
 
-const handleItemClick = (item: TimelineItem) => {
+const handleItemClick = (index: number) => {
+  const item = props.items[index]!
+  currentIndex = index
   currentItemKey.value = props.getItemKey(item)
   timelineList.value?.focus({ preventScroll: true })
   emit('jump', item.line)
@@ -443,7 +441,6 @@ const handleTimelineKeydown = (event: KeyboardEvent) => {
 
   event.preventDefault()
   const direction: -1 | 1 = event.key === 'ArrowUp' ? -1 : 1
-  const currentIndex = props.items.findIndex(item => props.getItemKey(item) === currentItemKey.value)
 
   if (currentIndex < 0) {
     selectItemAtIndex(direction === 1 ? 0 : props.items.length - 1)
@@ -456,16 +453,15 @@ const handleTimelineKeydown = (event: KeyboardEvent) => {
   }
 }
 
-const centerAndFlashItem = (key: string) => {
-  const itemIndex = props.items.findIndex(item => props.getItemKey(item) === key)
-  if (itemIndex < 0 || !timelineViewportRef.value) {
-    return
-  }
+const centerAndFlashItem = (item: TimelineItem) => {
+  const itemIndex = props.items.indexOf(item)
+  if (itemIndex < 0 || !timelineViewportRef.value) return
+  const key = props.getItemKey(item)
+  currentIndex = itemIndex
 
-  const nextScrollTop = Math.max(0, itemIndex * itemHeight.value - Math.max(0, viewportHeight.value - itemHeight.value) / 2)
+  syncViewportMetrics()
   currentItemKey.value = key
-  timelineViewportRef.value.scrollTop = nextScrollTop
-  scrollTop.value = nextScrollTop
+  scrollToPosition(listPadding + (itemIndex + 0.5) * itemHeight.value - viewportHeight.value / 2)
 
   if (flashTimer !== undefined) {
     window.clearTimeout(flashTimer)
@@ -485,16 +481,17 @@ const centerAndFlashItem = (key: string) => {
 }
 
 watch(itemHeight, (height, old) => {
-  const viewport = timelineViewportRef.value
-  if (viewport) viewport.scrollTop = scrollTop.value / old * height
-  syncViewportMetrics()
+  const previous = virtualScroll(props.items.length * old + 2 * listPadding, viewportHeight.value)
+  const atBottom = previous.track > viewportHeight.value && scrollTop.value + viewportHeight.value >= previous.track - 1
+  const index = scrollTop.value * previous.scale / old
+  scrollToPosition(atBottom ? scroll.value.track * scroll.value.scale : index * height)
 }, { flush: 'post' })
 
 watch(() => props.items, (items) => {
-  if (currentItemKey.value && !items.some(item => props.getItemKey(item) === currentItemKey.value)) {
-    currentItemKey.value = ''
-  }
-})
+  currentIndex = currentItemKey.value ? items.findIndex(item => props.getItemKey(item) === currentItemKey.value) : -1
+  if (currentIndex < 0) currentItemKey.value = ''
+  syncViewportMetrics()
+}, { flush: 'post' })
 
 const handleDocumentClick = () => {
   closeTimelineContextMenu()

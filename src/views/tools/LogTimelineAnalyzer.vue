@@ -4,7 +4,7 @@
     @keydown.capture="handleSearchKey"
     class="relative h-full flex flex-col gap-4"
     v-loading="loading"
-    element-loading-text="正在解析日志文件，请稍候..."
+    :element-loading-text="loadingText"
     @dragenter="handlePageDragEnter"
     @dragover="handlePageDragOver"
     @dragleave="handlePageDragLeave"
@@ -67,7 +67,7 @@
       </template>
 
       <LogViewerPanel
-        :log-content="logContent"
+        :doc="logDocument"
         :log-file-name="logFileName"
         :extensions="extensions"
         :marker-items="renderedMarkerItems"
@@ -76,9 +76,9 @@
         :performance-hint="logViewerPerformanceHint"
         :get-marker-color="getMarkerColor"
         :get-scroll-marker-top="getScrollMarkerTop"
-        @update:logContent="logContent = $event"
+        @dispose="viewRef = undefined"
         @ready="handleReady"
-        @scroll="handleScroll"
+        @wheel="handleLogWheel"
       >
         <template #search><LogSearchBar :search="search" /></template>
         <template #header-actions>
@@ -119,6 +119,7 @@
         <TimelinePanel
           ref="timelinePanelRef"
           :items="filteredTimelineData"
+          :visible-count="businessFilteredTimelineData.length"
           :selected-item-keys="selectedTimelineItemKeys"
           v-model:filters="filters"
           :events="timelineData"
@@ -284,6 +285,8 @@ import { indexDictionaries, legacyExtractors, parsePath, readRuleConfig } from '
 import { LOG_TIMELINE_LIMITS } from './log-timeline/config'
 import { buildCommandFileBaseName, buildExportedMatchedBlocks, buildUniqueFileName } from './log-timeline/exporters'
 import { readAndMergeLogFiles, sourceAt, type LogFileSource } from './log-timeline/files'
+import { buildLogDocument } from './log-timeline/logDocument'
+import { collectBatch } from './log-timeline/workerBatches'
 import { fileBoundaries } from './log-timeline/fileBoundaries'
 import type { TimelineParseDiagnostic } from './log-timeline/types'
 import { splitLogLines } from './log-timeline/parser'
@@ -304,6 +307,7 @@ import type {
   RuleItem,
   SxFyRuleItem,
   TimelineItem,
+  LogTimelineAnalysisResult,
   LogTimelineWorkerRequest,
   LogTimelineWorkerResponse
 } from './log-timeline/types'
@@ -322,6 +326,8 @@ import TimelinePanel from './log-timeline/components/TimelinePanel.vue'
 
 const workspace = ref<InstanceType<typeof WorkspaceLayout>>()
 const loading = ref(false)
+const loadingText = ref('')
+const logDocument = shallowRef<Text | null>(null)
 const router = useRouter()
 const pageRoot = ref<HTMLDivElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -452,27 +458,46 @@ let hoveredMessageBlockKey = ''
 let logFileDragDepth = 0
 let flashBlockTimer: number | undefined
 
+let cancelAnalysis: (() => void) | undefined
 const runLogTimelineWorker = (request: LogTimelineWorkerRequest) => {
-  return new Promise<LogTimelineWorkerResponse>((resolve, reject) => {
+  return new Promise<LogTimelineAnalysisResult>((resolve, reject) => {
+    const result: LogTimelineAnalysisResult = { blocks: [], timeline: [], diagnostics: [], transactions: {}, messageCount: 0 }
     const worker = new Worker(new URL('./logTimeline.worker.ts', import.meta.url), { type: 'module' })
 
     const cleanup = () => {
+      cancelAnalysis = undefined
       worker.onmessage = null
       worker.onerror = null
+      worker.onmessageerror = null
       worker.terminate()
     }
 
-    worker.onmessage = (event: MessageEvent<LogTimelineWorkerResponse>) => {
+    const fail = (reason: string) => {
       cleanup()
-      resolve(event.data)
+      reject(new Error(reason))
     }
-
-    worker.onerror = (event) => {
+    cancelAnalysis = () => fail('已取消解析')
+    worker.onmessage = ({ data }: MessageEvent<LogTimelineWorkerResponse>) => {
+      if (data.type === 'batch') {
+        collectBatch(result, data)
+        if (data.total > 10000) {
+          const done = Math.max(result.blocks.length, result.timeline.length, result.diagnostics.length)
+          loadingText.value = '正在整理分析结果 · ' + Math.floor(100 * done / data.total) + '%'
+        }
+        return
+      }
+      if (data.type === 'error') return fail(data.error)
       cleanup()
-      reject(new Error(event.message || '日志解析失败'))
+      resolve(result)
     }
-
-    worker.postMessage(request)
+    worker.onerror = event => fail(event.message || '日志解析失败')
+    worker.onmessageerror = () => fail('分析结果读取失败')
+    try {
+      worker.postMessage(request)
+    } catch (error) {
+      cleanup()
+      reject(error)
+    }
   })
 }
 
@@ -542,7 +567,17 @@ const businessFilteredTimelineData = computed(() => {
   return baseEvents.value.filter(item => item.messageId != null && hits[item.messageId])
 })
 
-const visibleMessages = computed(() => new Set(businessFilteredTimelineData.value.map(item => item.messageId)).size)
+// 解析和筛选保留报文顺序，相邻事件共用一个报文，不需要构建几十万项的 Set。
+function countMessages(items: TimelineItem[]) {
+  let count = 0
+  let previous: number | undefined
+  for (const item of items) {
+    if (item.messageId !== previous) count++
+    previous = item.messageId
+  }
+  return count
+}
+const visibleMessages = computed(() => countMessages(businessFilteredTimelineData.value))
 
 const filteredTimelineData = computed(() =>
   buildRangeMarkerTimeline(businessFilteredTimelineData.value, logContent.value || '', [
@@ -635,16 +670,9 @@ const exportTimelineItems = computed(() => {
   return exportSelectedOnly.value ? checkedFilteredTimelineData.value : businessFilteredTimelineData.value
 })
 
-// Filtering preserves message order, so consecutive events share one export block.
-const exportCount = computed(() => {
-  let count = 0
-  let previous: number | undefined
-  for (const item of exportTimelineItems.value) {
-    if (item.messageId !== previous) count++
-    previous = item.messageId
-  }
-  return count
-})
+const exportCount = computed(() => exportSelectedOnly.value
+  ? countMessages(checkedFilteredTimelineData.value)
+  : visibleMessages.value)
 
 const canExportTimelineItems = computed(() => {
   return Boolean(logContent.value && exportTimelineItems.value.length)
@@ -1272,7 +1300,7 @@ const handleLogDoubleClick = (event: MouseEvent, view: EditorView) => {
   }
 
   workspace.value?.show('right')
-  void nextTick(() => timelinePanelRef.value?.centerAndFlashItem(getTimelineItemKey(item)))
+  void nextTick(() => timelinePanelRef.value?.centerAndFlashItem(item))
   return true
 }
 
@@ -1837,7 +1865,8 @@ const handleReady = (payload: { view: EditorView }) => {
   }
 }
 
-const handleScroll = () => {
+// 右键选中时编辑器也会自动滚动，只在主动滚轮操作时关闭刚打开的菜单。
+const handleLogWheel = () => {
   closeMessageBlockContextMenu()
   clearHoveredMessageBlock()
 }
@@ -1858,6 +1887,8 @@ const resetDragImportState = () => {
 const resetLogImportState = () => {
   filters.value = emptyFilters()
   parseRequestVersion += 1
+  cancelAnalysis?.()
+  logDocument.value = null
   logContent.value = null
   logFileName.value = ''
   logDate.value = ''
@@ -1884,19 +1915,28 @@ const importLogFiles = (incoming: File[]) => {
     return
   }
 
-  loading.value = true
   resetLogImportState()
+  const version = parseRequestVersion
+  const size = incoming.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024
+  loadingText.value = '正在读取 ' + incoming.length + ' 个文件 · ' + size.toFixed(1) + ' MiB'
+  loading.value = true
 
-  // Allow the loading UI to render before reading and parsing large files.
+  // 先显示读取提示，再开始处理文件。
   setTimeout(async () => {
+    if (version !== parseRequestVersion) return
     try {
       const { mergedText, sources, fileCount, firstFileName, firstFileDate } = await readAndMergeLogFiles(incoming)
+      if (version !== parseRequestVersion) return
       if (!mergedText) {
         loading.value = false
         ElMessage.warning('日志文件内容为空')
         return
       }
+      loadingText.value = '正在准备日志视图 · ' + size.toFixed(1) + ' MiB'
+      const doc = await buildLogDocument(mergedText, () => version !== parseRequestVersion)
+      if (!doc || version !== parseRequestVersion) return
       files.value = sources
+      logDocument.value = doc
       logContent.value = mergedText
       logFileName.value = firstFileName
       logDate.value = firstFileDate
@@ -1907,11 +1947,9 @@ const importLogFiles = (incoming: File[]) => {
         ElMessage.success('日志文件加载完成')
       }
 
-      // Allow CodeMirror to render the doc first before applying decorations.
-      setTimeout(() => {
-        applyRulesAndParse()
-      }, 100)
+      applyRulesAndParse()
     } catch (err: unknown) {
+      if (version !== parseRequestVersion) return
       ElMessage.error('读取文件失败: ' + getErrorMessage(err))
       loading.value = false
     }
@@ -2010,6 +2048,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   parseRequestVersion++
+  cancelAnalysis?.()
   document.title = defaultDocumentTitle
   document.removeEventListener('click', handleDocumentClick)
   window.removeEventListener('resize', handleWindowResize)
@@ -2122,6 +2161,9 @@ const clearAllData = () => {
     type: 'warning'
   }).then(() => {
     parseRequestVersion += 1
+    cancelAnalysis?.()
+    loading.value = false
+    logDocument.value = null
     ceidExtractors.value = legacyExtractors()
     dictionary.value = ''
     rulesList.value = []
@@ -2155,6 +2197,9 @@ const applyRulesAndParse = () => {
   if (!logContent.value) return
   const currentLogContent = logContent.value
   const requestVersion = ++parseRequestVersion
+  cancelAnalysis?.()
+  const lines = logDocument.value?.lines ?? 0
+  loadingText.value = '正在解析 ' + lines.toLocaleString() + ' 行日志' + (lines >= 500000 ? '，大文件可能需要较长时间' : '…')
   loading.value = true
 
   setTimeout(async () => {
@@ -2164,10 +2209,6 @@ const applyRulesAndParse = () => {
 
       if (requestVersion !== parseRequestVersion) {
         return
-      }
-
-      if (response.type === 'error') {
-        throw new Error(response.error)
       }
 
       logMessageBlocks.value = response.blocks
@@ -2182,7 +2223,12 @@ const applyRulesAndParse = () => {
       }
       const selected = selectedTimelineItemKeySet.value
       if (selected.size) {
-        selectedTimelineItemKeys.value = response.timeline.map(getTimelineItemKey).filter(key => selected.has(key))
+        const retained: string[] = []
+        for (const item of response.timeline) {
+          const key = getTimelineItemKey(item)
+          if (selected.has(key)) retained.push(key)
+        }
+        selectedTimelineItemKeys.value = retained
       }
       lastSelectedTimelineItemKey.value = null
 
@@ -2199,7 +2245,7 @@ const applyRulesAndParse = () => {
         loading.value = false
       }
     }
-  }, 100)
+  }, 0)
 }
 
 const jumpToLine = async (lineNumber: number, column = 1) => {
