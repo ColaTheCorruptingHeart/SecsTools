@@ -23,7 +23,8 @@
         </div>
       </template>
       <template #bottom>
-        <AnalysisDock :transactions="transactions" :diagnostics="diagnostics" :request="createParseWorkerRequest" :doc="logContent ? viewRef?.state.doc : undefined" :search="search" :file="currentFile"
+        <AnalysisDock :visible-events="businessFilteredTimelineData" :files="files"
+          :transactions="transactions" :diagnostics="diagnostics" :request="createParseWorkerRequest" :doc="logContent ? viewRef?.state.doc : undefined" :search="search" :file="currentFile"
           :block="findHoveredMessageBlock(cursorLine)" :blocks="logMessageBlocks" :events="timelineData"
           :names="sourceNames" :find-block="findHoveredMessageBlock" @jump="jumpToLine" @reveal="workspace?.show('log')">
           <template #bookmarks="{ jump }">
@@ -43,22 +44,22 @@
       </template>
       <template #left>
         <RulesPanel
-        :sources="ceidExtractors"
-        :rules-list="rulesList"
-        :sxfy-list="sxfyList"
-        :predefine-colors="predefineColors"
-        :has-log-content="Boolean(logContent)"
-        :export-loading="ruleExportHashing"
-        @openCeidImport="importDialogVisible = true"
-        @openCustomCeid="customCeidDialogVisible = true"
-        @openSxFyAdd="openSxFyDialog()"
-        @openSxFyEdit="openSxFyDialog($event)"
-        @removeRule="removeRule"
-        @removeSxFyRule="removeSxFyRule"
-        @triggerJsonImport="triggerJsonImport"
-        @exportJsonConfig="exportJsonConfig"
-        @rulesChanged="applyRulesAndParse"
-        @highlightChanged="updateHighlights"
+          :sources="ceidExtractors"
+          :rules-list="rulesList"
+          :sxfy-list="sxfyList"
+          :predefine-colors="predefineColors"
+          :has-log-content="Boolean(logContent)"
+          :export-loading="ruleExportHashing"
+          @openCeidImport="importDialogVisible = true"
+          @openCustomCeid="customCeidDialogVisible = true"
+          @openSxFyAdd="openSxFyDialog()"
+          @openSxFyEdit="openSxFyDialog($event)"
+          @removeRule="removeRule"
+          @removeSxFyRule="removeSxFyRule"
+          @triggerJsonImport="triggerJsonImport"
+          @exportJsonConfig="exportJsonConfig"
+          @rulesChanged="applyRulesAndParse"
+          @highlightChanged="updateHighlights"
         />
         <input type="file" ref="jsonFileInput" class="hidden" accept=".json" @change="onJsonFileSelected" />
       </template>
@@ -113,31 +114,31 @@
       </LogViewerPanel>
 
       <template #right>
-      <TimelinePanel
-        ref="timelinePanelRef"
-        :items="filteredTimelineData"
-        :selected-item-keys="selectedTimelineItemKeys"
-        v-model:filters="filters"
-        :events="timelineData"
-        :source-names="sourceNames"
-        :export-count="exportCount"
-        :visible-checked="checkedFilteredTimelineData.length"
-        :export-keep-time-line="exportKeepTimeLine"
-        :export-selected-only="exportSelectedOnly"
-        :can-export="canExportTimelineItems"
-        :export-loading="matchedExportHashing"
-        :get-marker-color="getMarkerColor"
-        :get-item-key="getTimelineItemKey"
-        @update:exportKeepTimeLine="exportKeepTimeLine = $event"
-        @update:exportSelectedOnly="exportSelectedOnly = $event"
-        @toggleItemChecked="toggleTimelineItemChecked"
-        @timelineContextAction="handleTimelineContextAction"
-        @timelineContextMenuOpened="closeMessageBlockContextMenu"
-        @jump="jumpToLine"
-        @flash-message-block="flashMessageBlockByLine"
-        @exportLogs="exportMatchedLogs"
-        @exportCommandSet="exportMatchedCommandSet"
-      />
+        <TimelinePanel
+          ref="timelinePanelRef"
+          :items="filteredTimelineData"
+          :selected-item-keys="selectedTimelineItemKeys"
+          v-model:filters="filters"
+          :events="timelineData"
+          :source-names="sourceNames"
+          :export-count="exportCount"
+          :visible-checked="checkedFilteredTimelineData.length"
+          :export-keep-time-line="exportKeepTimeLine"
+          :export-selected-only="exportSelectedOnly"
+          :can-export="canExportTimelineItems"
+          :export-loading="matchedExportHashing"
+          :get-marker-color="getMarkerColor"
+          :get-item-key="getTimelineItemKey"
+          @update:exportKeepTimeLine="exportKeepTimeLine = $event"
+          @update:exportSelectedOnly="exportSelectedOnly = $event"
+          @toggleItemChecked="toggleTimelineItemChecked"
+          @timelineContextAction="handleTimelineContextAction"
+          @timelineContextMenuOpened="closeMessageBlockContextMenu"
+          @jump="jumpToLine"
+          @flash-message-block="flashMessageBlockByLine"
+          @exportLogs="exportMatchedLogs"
+          @exportCommandSet="exportMatchedCommandSet"
+        />
       </template>
     </WorkspaceLayout>
 

@@ -81,6 +81,13 @@ export function useWorkspaceLayout(root: Ref<HTMLElement | undefined>) {
     event.preventDefault()
     resize(side, target)
   }
+  function persist() {
+    try { localStorage.setItem(key, JSON.stringify(prefs.value)) } catch { /* 只在本次会话生效 */ }
+  }
+  function stop() {
+    if (drag) persist()
+    drag = undefined
+  }
   let observer: ResizeObserver
   onMounted(() => {
     observer = new ResizeObserver(([entry]) => {
@@ -91,12 +98,7 @@ export function useWorkspaceLayout(root: Ref<HTMLElement | undefined>) {
   onUnmounted(() => observer.disconnect())
   watch(singleSide, () => { preferred.value = 'right' })
   watch(narrow, () => { active.value = 'log' })
-  watch(prefs, (_, __, cleanup) => {
-    const timer = window.setTimeout(() => {
-      try { localStorage.setItem(key, JSON.stringify(prefs.value)) } catch { /* 只在本次会话生效 */ }
-    }, 120)
-    cleanup(() => clearTimeout(timer))
-  }, { deep: true })
+  watch(prefs, () => { if (!drag) persist() }, { deep: true })
   return { narrow, leftVisible, rightVisible, logVisible, sizes, gutter, minimum, max, show, toggle, reset,
-    start, move, stop: () => { drag = undefined }, adjust }
+    start, move, stop, adjust }
 }

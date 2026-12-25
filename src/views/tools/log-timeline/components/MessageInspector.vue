@@ -16,8 +16,8 @@
         </button>
       </div>
       <div v-else class="flex-1 min-h-0">
-        <VirtualRows :count="data.rows.length" :height="28" v-slot="{ index }">
-          <button v-for="row in [data.rows[index]!]" :key="index" class="font-mono truncate"
+        <VirtualRows :count="data.rows.length" :height="28" :row-at="i => data!.rows[i]!" v-slot="{ row }">
+          <button class="font-mono truncate"
             :style="{ paddingLeft: 8 + Math.min(row.depth, 12) * 12 + 'px' }"
             :title="row.path + ' ' + row.text" @click="jump(row.line)">
             <span class="text-primary">{{ row.path }}</span> {{ row.text }} · L{{ absolute(row.line) }}
@@ -66,8 +66,10 @@ watch([() => props.doc, () => props.block, () => props.events, usingSample, samp
       else data.value = response
       worker?.terminate()
     }
-    worker.onerror = () => { error.value = '解析失败'
-      worker?.terminate() }
+    worker.onerror = () => {
+      error.value = '解析失败'
+      worker?.terminate()
+    }
     worker.postMessage(props.request(text))
   }, 150)
   cleanup(() => { window.clearTimeout(timer); worker?.terminate() })

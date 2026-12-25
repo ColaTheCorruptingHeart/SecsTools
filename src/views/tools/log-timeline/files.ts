@@ -12,7 +12,8 @@ export async function readAndMergeLogFiles(files: Pick<File, 'name' | 'text' | '
   const sorted = files.map((file, i) => ({ file, order: i + 1 }))
     .sort((a, b) => a.file.name < b.file.name ? -1 : a.file.name > b.file.name ? 1 : 0)
   if (files.reduce((n, f) => n + f.size, 0) > LOG_TIMELINE_LIMITS.importMaxBytes) {
-    throw new Error('日志文件总大小超过限制（100 MB），请拆分后再导入')
+    const limit = LOG_TIMELINE_LIMITS.importMaxBytes / 1024 / 1024
+    throw new Error('日志文件总大小超过限制（' + limit + ' MB），请拆分后再导入')
   }
   const sources: LogFileSource[] = []
   const parts: string[] = []

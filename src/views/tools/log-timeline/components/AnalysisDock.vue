@@ -2,7 +2,7 @@
   <section class="dock flex flex-col min-w-0 text-xs bg-surface border border-border rounded-lg overflow-hidden"
     :class="{ expanded: tab, maximized }" aria-label="分析面板">
     <div class="flex items-center bg-fill-light border-b border-border">
-      <div class="flex flex-1 overflow-x-auto">
+      <div class="flex flex-wrap flex-1">
         <button v-for="label in tabs" :key="label" :aria-pressed="tab === label" @click="select(label)">{{ label }}</button>
       </div>
       <button v-if="tab" :aria-label="maximized ? '还原面板' : '最大化面板'" @click="maximized = !maximized">
@@ -14,12 +14,13 @@
       <slot name="bookmarks" :jump="jump" />
     </div>
     <div v-if="tab && tab !== '场景与区间'" class="min-h-0 overflow-auto flex-1">
-      <template v-if="tab === '搜索结果'">
+      <TimelineStatistics v-if="tab === '统计'" :events="visibleEvents" :files="files" :transactions="transactions" @jump="jump" />
+      <template v-else-if="tab === '搜索结果'">
         <div v-if="!result.count" class="p-3">
           {{ search.busy.value ? '搜索中…' : search.error.value || (search.active.value ? '没有匹配的文本' : '请先按 Ctrl+F 搜索日志') }}
         </div>
-        <VirtualRows v-else :count="result.count" :height="32" :current="current" v-slot="{ index }">
-          <button v-for="row in [preview(index)]" :key="index" class="result-row" :class="{ grouped: row.first }"
+        <VirtualRows v-else :count="result.count" :height="32" :current="current" :row-at="preview" v-slot="{ index, row }">
+          <button class="result-row" :class="{ grouped: row.first }"
             :aria-current="index === current" @click="pick(index)">
             <span class="text-fg-muted shrink-0 w-28">{{ row.label }}</span>
             <span class="font-mono shrink-0">L{{ row.line }}</span>
@@ -29,8 +30,8 @@
       </template>
       <template v-else-if="tab === '诊断'">
         <p v-if="!diagnostics.length" class="p-3">本次规则分析未产生 SML 诊断</p>
-        <VirtualRows v-else :count="diagnostics.length" :height="32" v-slot="{ index }">
-          <button v-for="item in [diagnostics[index]!]" :key="index" class="result-row truncate" :title="item.message"
+        <VirtualRows v-else :count="diagnostics.length" :height="32" :row-at="i => diagnostics[i]!" v-slot="{ row: item }">
+          <button class="result-row truncate" :title="item.message"
             @click="jump(item.line, item.column)">
             <span :class="item.severity === 'error' ? 'text-danger' : 'text-warning'">{{ item.severity === 'error' ? '错误' : '警告' }}</span>
             L{{ item.line }} C{{ item.column }} · {{ item.sfName }} · {{ item.message }}
@@ -74,6 +75,7 @@ import { computed, ref, watch } from 'vue'
 import type { Text } from '@codemirror/state'
 import { FullScreen } from '@element-plus/icons-vue'
 import type { LogSearch } from '../useLogSearch'
+import TimelineStatistics from './TimelineStatistics.vue'
 import MessageInspector from './MessageInspector.vue'
 import type { TimelineItem, LogMessageBlock, TimelineParseDiagnostic, LogTimelineWorkerRequest } from '../types'
 import type { LogFileSource } from '../files'
@@ -86,6 +88,8 @@ const props = defineProps<{
   request: (text: string) => LogTimelineWorkerRequest
   doc?: Text
   search: LogSearch
+  visibleEvents: TimelineItem[]
+  files: LogFileSource[]
   file?: LogFileSource
   block: LogMessageBlock | null
   blocks: LogMessageBlock[]
@@ -94,7 +98,7 @@ const props = defineProps<{
   findBlock: (line: number) => LogMessageBlock | null
 }>()
 const emit = defineEmits<{ jump: [line: number, column?: number], reveal: [] }>()
-const tabs = ['搜索结果', '报文详情', '诊断', 'SML 树', '规则预览', '场景与区间']
+const tabs = ['搜索结果', '报文详情', '诊断', 'SML 树', '规则预览', '场景与区间', '统计']
 const tab = ref('')
 const maximized = ref(false)
 const { result, current } = props.search
@@ -140,12 +144,16 @@ watch(() => props.doc, doc => {
 </script>
 
 <style scoped>
-.dock { margin-top: 4px; flex: none; }
+.dock { container-type: inline-size; margin-top: 4px; flex: none; }
 .expanded { height: clamp(140px, 32%, 320px); }
 .maximized { position: absolute; inset: 0; z-index: 50; margin: 0; height: 100%; }
 button { flex-shrink: 0; padding: 6px 9px; cursor: pointer; }
 button:hover, [aria-current=true], [aria-pressed=true] { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
 .result-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; text-align: left; }
 .grouped { border-top: 1px solid var(--el-border-color-lighter); }
+@container (max-width: 420px) {
+  button { padding: 5px 6px; }
+  .result-row { gap: 4px; }
+}
 mark { background: #fde68a; color: #422006; }
 </style>
