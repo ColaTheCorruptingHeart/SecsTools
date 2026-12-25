@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div
     ref="pageRoot"
     @keydown.capture="handleSearchKey"
@@ -11,6 +11,26 @@
     @drop="handlePageDrop"
   >
     <WorkspaceLayout ref="workspace" @reveal="viewRef?.requestMeasure()">
+      <template #files>
+        <div class="rounded-xl bg-surface border border-border h-full overflow-auto text-xs">
+          <h3 class="p-3 bg-fill-light border-b border-border">文件 · 按文件名合并</h3>
+          <p v-if="!files.length" class="p-3 text-fg-muted">尚未加载日志</p>
+          <button v-for="(file, i) in files" :key="i" class="file-entry" :aria-current="currentFile === file"
+            :disabled="file.endLine < file.startLine" @click="jumpToLine(file.startLine)">
+            <strong class="block truncate" :title="file.name">{{ i + 1 }}. {{ file.name }}</strong>
+            选择顺序 {{ file.order }} · {{ file.endLine < file.startLine ? '空文件' : '合并行 ' + file.startLine + '–' + file.endLine }}
+          </button>
+        </div>
+      </template>
+      <template #status>
+        <span>{{ files.length }} 文件</span>
+        <span>{{ logMessageBlocks.length }} 报文</span>
+        <span>{{ businessFilteredTimelineData.length }} 事件 · {{ visibleMessages }} 条命中报文</span>
+        <span>{{ diagnostics.length }} 诊断</span>
+        <span v-if="currentFile" class="ml-auto truncate" :title="currentFile.name">
+          {{ currentFile.name }} · 原行 {{ cursorLine - currentFile.startLine + 1 }} · 合并行 {{ cursorLine }}
+        </span>
+      </template>
       <template #left>
         <RulesPanel
         :sources="ceidExtractors"
@@ -246,6 +266,8 @@ import { emptyFilters, filterEvents } from './log-timeline/filters'
 import { legacyExtractors, parsePath, readRuleConfig } from './log-timeline/rules'
 import { LOG_TIMELINE_LIMITS } from './log-timeline/config'
 import { buildCommandFileBaseName, buildExportedMatchedBlocks, buildUniqueFileName } from './log-timeline/exporters'
+import { readAndMergeLogFiles, sourceAt, type LogFileSource } from './log-timeline/files'
+import type { TimelineParseDiagnostic } from './log-timeline/types'
 import { splitLogLines } from './log-timeline/parser'
 import { buildRangeMarkerTimeline } from './log-timeline/rangeMarkers'
 import {
@@ -254,7 +276,6 @@ import {
   createExportTimestamp,
   createRangeExportContentHash,
   deleteRangeExportMachineOption,
-  extractDateFromFileName,
   loadRangeExportMachineSettings,
   saveRangeExportMachineSettings
 } from './log-timeline/rangeExport'
@@ -323,6 +344,10 @@ const logDate = ref('')
 const defaultDocumentTitle = document.title
 const timelineData = shallowRef<TimelineItem[]>([])
 const logMessageBlocks = shallowRef<LogMessageBlock[]>([])
+const files = shallowRef<LogFileSource[]>([])
+const diagnostics = shallowRef<TimelineParseDiagnostic[]>([])
+const cursorLine = ref(1)
+const currentFile = computed(() => sourceAt(files.value, cursorLine.value))
 const editorTotalLines = ref(1)
 const scrollInfo = ref({ bottomOffset: 0 })
 const recordedDiffLeftText = ref('')
@@ -407,79 +432,6 @@ let hoveredMessageBlockKey = ''
 let logFileDragDepth = 0
 let flashBlockTimer: number | undefined
 
-const countLines = (text: string) => {
-  if (!text) return 0
-
-  let lineCount = 1
-  for (let index = 0; index < text.length; index += 1) {
-    if (text.charCodeAt(index) === 10) {
-      lineCount += 1
-    }
-  }
-
-  return lineCount
-}
-
-const sortFilesByName = (files: File[]) => {
-  return [...files].sort((left, right) => {
-    if (left.name < right.name) return -1
-    if (left.name > right.name) return 1
-    return 0
-  })
-}
-
-const removeFileExtension = (fileName: string) => {
-  const extensionIndex = fileName.lastIndexOf('.')
-  return extensionIndex > 0 ? fileName.slice(0, extensionIndex) : fileName
-}
-
-const mergeLogTexts = (texts: string[]) => {
-  const mergedParts: string[] = []
-
-  texts.forEach((text, index) => {
-    if (index > 0 && mergedParts.length > 0) {
-      const previous = mergedParts[mergedParts.length - 1] || ''
-      if (!previous.endsWith('\n')) {
-        mergedParts.push('\n')
-      }
-    }
-
-    mergedParts.push(text)
-  })
-
-  return mergedParts.join('')
-}
-
-const readAndMergeLogFiles = async (files: File[]) => {
-  const sortedFiles = sortFilesByName(files)
-  const totalBytes = sortedFiles.reduce((sum, file) => sum + file.size, 0)
-
-  if (totalBytes > LOG_TIMELINE_LIMITS.importMaxBytes) {
-    throw new Error(`日志文件总大小超过限制（${(LOG_TIMELINE_LIMITS.importMaxBytes / 1024 / 1024).toFixed(0)} MB），请拆分后再导入`)
-  }
-
-  const texts: string[] = []
-  let totalLines = 0
-
-  for (const file of sortedFiles) {
-    const text = await file.text()
-    totalLines += countLines(text)
-
-    if (totalLines > LOG_TIMELINE_LIMITS.importMaxLines) {
-      throw new Error(`日志总行数超过限制（${LOG_TIMELINE_LIMITS.importMaxLines.toLocaleString()} 行），请拆分后再导入`)
-    }
-
-    texts.push(text)
-  }
-
-  return {
-    mergedText: mergeLogTexts(texts),
-    fileCount: sortedFiles.length,
-    firstFileName: removeFileExtension(sortedFiles[0]?.name ?? ''),
-    firstFileDate: extractDateFromFileName(sortedFiles[0]?.name ?? '') ?? ''
-  }
-}
-
 const runLogTimelineWorker = (request: LogTimelineWorkerRequest) => {
   return new Promise<LogTimelineWorkerResponse>((resolve, reject) => {
     const worker = new Worker(new URL('./logTimeline.worker.ts', import.meta.url), { type: 'module' })
@@ -507,6 +459,7 @@ const runLogTimelineWorker = (request: LogTimelineWorkerRequest) => {
 const createParseWorkerRequest = (currentLogContent: string): LogTimelineWorkerRequest => {
   return {
     logContent: currentLogContent,
+    files: files.value,
     rulesList: rulesList.value.map(rule => ({ ...rule })),
     sxfyList: sxfyList.value.map(rule => ({ ...rule })),
     ceidExtractors: ceidExtractors.value.map(source => ({ ...source }))
@@ -576,6 +529,8 @@ const businessFilteredTimelineData = computed(() => {
   const hits = search.result.value.messages
   return baseEvents.value.filter(item => item.messageId != null && hits[item.messageId])
 })
+
+const visibleMessages = computed(() => new Set(businessFilteredTimelineData.value.map(item => item.messageId)).size)
 
 const filteredTimelineData = computed(() =>
   buildRangeMarkerTimeline(businessFilteredTimelineData.value, logContent.value || '', [
@@ -1343,7 +1298,12 @@ const handleWindowKeydown = (event: KeyboardEvent) => {
   }
 }
 
-watch(logContent, resetMessageBlocks)
+watch(logContent, content => {
+  resetMessageBlocks()
+  cursorLine.value = 1
+  diagnostics.value = []
+  if (!content) files.value = []
+})
 
 watch(logFileName, (fileName) => {
   document.title = fileName ? `${fileName} - ${defaultDocumentTitle}` : defaultDocumentTitle
@@ -1818,6 +1778,9 @@ const extensions = [
   rangeMarkCompartment.of(EditorView.decorations.of(Decoration.none)),
   flashBlockCompartment.of(EditorView.decorations.of(Decoration.none)),
   EditorView.updateListener.of((update) => {
+    if (update.selectionSet || update.docChanged) {
+      cursorLine.value = update.state.doc.lineAt(update.state.selection.main.head).number
+    }
     if (update.geometryChanged || update.docChanged) {
        editorTotalLines.value = update.view.state.doc.lines
        syncScrollGeometry(update.view)
@@ -1889,8 +1852,8 @@ const resetLogImportState = () => {
   }
 }
 
-const importLogFiles = (files: File[]) => {
-  if (files.length === 0) {
+const importLogFiles = (incoming: File[]) => {
+  if (incoming.length === 0) {
     return
   }
 
@@ -1905,12 +1868,13 @@ const importLogFiles = (files: File[]) => {
   // Allow the loading UI to render before reading and parsing large files.
   setTimeout(async () => {
     try {
-      const { mergedText, fileCount, firstFileName, firstFileDate } = await readAndMergeLogFiles(files)
+      const { mergedText, sources, fileCount, firstFileName, firstFileDate } = await readAndMergeLogFiles(incoming)
       if (!mergedText) {
         loading.value = false
         ElMessage.warning('日志文件内容为空')
         return
       }
+      files.value = sources
       logContent.value = mergedText
       logFileName.value = firstFileName
       logDate.value = firstFileDate
@@ -2183,6 +2147,7 @@ const applyRulesAndParse = () => {
       }
 
       logMessageBlocks.value = response.blocks
+      diagnostics.value = response.diagnostics
       timelineData.value = response.timeline
       const errorCount = response.diagnostics.filter(diagnostic => diagnostic.severity === 'error').length
       if (response.diagnostics.length) {
@@ -2233,6 +2198,9 @@ const flashMessageBlockByLine = (lineNumber: number) => {
 </script>
 
 <style scoped>
+.file-entry { text-align: left; width: 100%; padding: 10px; cursor: pointer; border-bottom: 1px solid var(--el-border-color-lighter); }
+.file-entry:hover, .file-entry[aria-current=true] { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
+.file-entry:disabled { opacity: .6; cursor: default; }
 :deep(.log-match) { background: #fde68a; color: #422006; border-radius: 2px; }
 :deep(.log-match-current) { background: #fdba74; outline: 2px solid #ea580c; }
 .custom-textarea :deep(.el-textarea__inner) {

@@ -1,4 +1,4 @@
-﻿import type { CeidMatchMode, RuleItem, SxFyRuleItem, TimelineItem } from './types'
+import type { CeidMatchMode, RuleItem, SxFyRuleItem, TimelineItem } from './types'
 import type { SecsLogDialect as LogDialect } from '../secs-log/types'
 import type { CeidExtractor, CeidMatchRule } from './types'
 import { legacyExtractors, parsePath } from './rules'
@@ -21,7 +21,8 @@ export function analyzeLogTimelineDetailed(
   rulesList: RuleItem[],
   sxfyList: SxFyRuleItem[],
   ceidMatchMode: CeidMatchMode | CeidExtractor[] = 'S6F11',
-  customCeidRule?: CeidMatchRule
+  customCeidRule?: CeidMatchRule,
+  files?: import('./files').LogFileSource[]
 ): import('./types').LogTimelineAnalysisResult {
   const ruleMap = new Map<string, string>()
   rulesList.forEach(rule => {
@@ -62,7 +63,15 @@ export function analyzeLogTimelineDetailed(
     .map(rule => [rule.id, parsePath(rule.keyPos!)]))
   const diagnostics: import('./types').TimelineParseDiagnostic[] = []
   const lines = splitLogLines(logContent)
-  const blocks = buildLogMessageBlocks(lines)
+  // 文件边界断开未结束的报文和独立时间头，保留合并后的全局索引。
+  const blocks = files && files.length > 1 ? files.flatMap(file => {
+    const offset = file.startLine - 1
+    return buildLogMessageBlocks(lines.slice(offset, file.endLine)).map(block => ({
+      startLine: block.startLine + offset,
+      contentStartLine: block.contentStartLine + offset,
+      endLine: block.endLine + offset
+    }))
+  }) : buildLogMessageBlocks(lines)
   let preferredDialect: LogDialect | null = null
 
   blocks.forEach((block, messageId) => {

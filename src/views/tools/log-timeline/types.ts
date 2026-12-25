@@ -1,4 +1,4 @@
-﻿import type { LogMessageBlock } from '../secs-log/types'
+import type { LogMessageBlock } from '../secs-log/types'
 
 export type { LogMessageBlock } from '../secs-log/types'
 import type { SmlDiagnosticCode } from '../secs-log/sml'
@@ -73,6 +73,7 @@ export interface LogTimelineAnalysisResult {
 
 export interface LogTimelineWorkerRequest {
   logContent: string
+  files?: import('./files').LogFileSource[]
   rulesList: RuleItem[]
   sxfyList: SxFyRuleItem[]
   ceidExtractors: CeidExtractor[]

@@ -1,4 +1,4 @@
-﻿/// <reference lib="webworker" />
+/// <reference lib="webworker" />
 
 import { analyzeLogTimelineDetailed } from './log-timeline/parser'
 import type { LogTimelineWorkerRequest, LogTimelineWorkerResponse } from './log-timeline/types'
@@ -11,7 +11,9 @@ workerScope.onmessage = (event: MessageEvent<LogTimelineWorkerRequest>) => {
       event.data.logContent,
       event.data.rulesList,
       event.data.sxfyList,
-      event.data.ceidExtractors
+      event.data.ceidExtractors,
+      undefined,
+      event.data.files
     )
 
     const response: LogTimelineWorkerResponse = {

@@ -1,13 +1,15 @@
 <template>
   <div ref="root" class="flex flex-col flex-1 min-h-0 min-w-0 gap-1">
     <nav aria-label="工作区布局" class="workspace-bar flex flex-wrap items-center gap-1">
-      <button type="button" :aria-pressed="leftVisible" @click="toggle('left')"><el-icon><Operation /></el-icon>规则</button>
+      <button type="button" :aria-pressed="leftVisible && filesOpen" @click="chooseLeft(true)"><el-icon><FolderOpened /></el-icon>文件</button>
+      <button type="button" :aria-pressed="leftVisible && !filesOpen" @click="chooseLeft(false)"><el-icon><Operation /></el-icon>规则</button>
       <button v-if="narrow" type="button" :aria-pressed="logVisible" @click="show('log')"><el-icon><Document /></el-icon>日志</button>
       <button type="button" :aria-pressed="rightVisible" @click="toggle('right')"><el-icon><Timer /></el-icon>时间线</button>
-      <button class="ml-auto" type="button" title="恢复默认布局" aria-label="恢复默认布局" @click="reset"><el-icon><RefreshLeft /></el-icon></button>
+      <button class="ml-auto" type="button" title="恢复默认布局" aria-label="恢复默认布局" @click="filesOpen = false; reset()"><el-icon><RefreshLeft /></el-icon></button>
     </nav>
     <div class="flex flex-1 min-h-0">
-      <aside v-show="leftVisible" class="pane" aria-label="规则面板" :style="{ width: sizes.left + 'px' }"><slot name="left" /></aside>
+      <aside v-show="leftVisible" class="pane" aria-label="规则面板" :style="{ width: sizes.left + 'px' }"><div v-show="filesOpen" class="h-full"><slot name="files" /></div>
+        <div v-show="!filesOpen" class="h-full"><slot name="left" /></div></aside>
       <div class="flex flex-col min-w-0 min-h-0 flex-1" v-show="logVisible || rightVisible">
         <div class="flex min-h-0 flex-1">
           <div v-show="logVisible" class="pane flex-1 min-w-0" data-testid="log-pane"><slot /></div>
@@ -26,18 +28,27 @@
         <slot name="bottom" />
       </div>
     </div>
+    <footer class="flex items-center flex-wrap gap-x-3 px-2 text-xs text-fg-muted tabular-nums" data-testid="status-bar">
+      <slot name="status" />
+    </footer>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { Operation, Document, Timer, RefreshLeft } from '@element-plus/icons-vue'
+import { FolderOpened, Operation, Document, Timer, RefreshLeft } from '@element-plus/icons-vue'
 import { useWorkspaceLayout } from '../useWorkspaceLayout'
 
 const root = ref<HTMLElement>()
 const sides = ['left', 'right'] as const
 const { narrow, leftVisible, rightVisible, logVisible, sizes, minimum, max, gutter, show, toggle, reset,
   start, move, stop, adjust } = useWorkspaceLayout(root)
+const filesOpen = ref(false)
+function chooseLeft(files: boolean) {
+  if (filesOpen.value === files) toggle('left')
+  else show('left')
+  filesOpen.value = files
+}
 const emit = defineEmits<{ reveal: [] }>()
 watch(logVisible, visible => { if (visible) emit('reveal') }, { flush: 'post' })
 defineExpose({ show })
@@ -49,7 +60,7 @@ defineExpose({ show })
   align-items: center;
   gap: 5px;
   border-radius: 5px;
-  padding: 4px 9px;
+  padding: 4px 6px;
   font-size: 12px;
   color: var(--el-text-color-regular);
   cursor: pointer;

@@ -1,8 +1,10 @@
-﻿<template>
+<template>
   <div class="bg-surface rounded-xl border border-border shadow-sm flex flex-col overflow-hidden min-h-[380px] h-full">
     <div class="bg-fill-light border-b border-border font-medium text-sm flex flex-col text-fg-regular shrink-0">
       <div class="p-2 px-4 flex justify-between items-center">
-        <span>时间线</span>
+        <button class="text-xs text-primary cursor-pointer" :aria-pressed="compact" @click="compact = !compact">
+          {{ compact ? '标准模式' : '紧凑模式' }}
+        </button>
         <span class="font-mono text-xs tabular-nums" data-testid="event-count">{{ selectableItems.length }} / {{ events.length }} 个事件</span>
         <el-button size="small" link type="primary" @click="filters = emptyFilters()">重置筛选</el-button>
       </div>
@@ -24,7 +26,7 @@
           v-for="virtualItem in visibleItems"
           :key="getItemKey(virtualItem.item)"
           class="absolute left-0 right-0"
-          :style="{ top: virtualItem.top + 'px', height: ITEM_HEIGHT + 'px' }"
+          :style="{ top: virtualItem.top + 'px', height: itemHeight + 'px' }"
         >
           <div
             data-testid="timeline-item"
@@ -34,6 +36,7 @@
             role="option"
             class="h-17 cursor-pointer border-l-[3px] p-2 rounded-r transition-colors group flex flex-col gap-1 hover:bg-fill-light"
             :class="{
+              'is-compact': compact,
               'timeline-item--current': getItemKey(virtualItem.item) === currentItemKey,
               'timeline-item--flashing': getItemKey(virtualItem.item) === flashingItemKey,
               'timeline-item--range-start': hasRangeMarker(virtualItem.item, 'start'),
@@ -144,7 +147,8 @@ import { emptyFilters, type Filters } from '../filters'
 import TimelineFilters from './TimelineFilters.vue'
 import type { RangeMarkerKind, TimelineItem } from '../types'
 
-const ITEM_HEIGHT = 76
+const compact = ref(false)
+const itemHeight = computed(() => compact.value ? 48 : 76)
 const OVERSCAN_COUNT = 6
 
 const props = defineProps<{
@@ -228,8 +232,8 @@ const visibleRange = computed(() => {
     return { start: 0, end: 0 }
   }
 
-  const visibleCount = Math.max(1, Math.ceil((viewportHeight.value || ITEM_HEIGHT) / ITEM_HEIGHT))
-  const start = Math.max(0, Math.floor(scrollTop.value / ITEM_HEIGHT) - OVERSCAN_COUNT)
+  const visibleCount = Math.max(1, Math.ceil((viewportHeight.value || itemHeight.value) / itemHeight.value))
+  const start = Math.max(0, Math.floor(scrollTop.value / itemHeight.value) - OVERSCAN_COUNT)
   const end = Math.min(props.items.length, start + visibleCount + OVERSCAN_COUNT * 2)
 
   return { start, end }
@@ -242,13 +246,13 @@ const visibleItems = computed(() => {
     return {
       item,
       sequence: absoluteIndex + 1,
-      top: absoluteIndex * ITEM_HEIGHT
+      top: absoluteIndex * itemHeight.value
     }
   })
 })
 
 const totalListHeight = computed(() => {
-  return props.items.length * ITEM_HEIGHT
+  return props.items.length * itemHeight.value
 })
 
 const lastCheckboxClick = ref<{ key: string, shiftKey: boolean } | null>(null)
@@ -337,8 +341,8 @@ const revealItem = (itemIndex: number) => {
     return
   }
 
-  const itemTop = itemIndex * ITEM_HEIGHT
-  const itemBottom = itemTop + ITEM_HEIGHT
+  const itemTop = itemIndex * itemHeight.value
+  const itemBottom = itemTop + itemHeight.value
   const viewportBottom = viewport.scrollTop + viewport.clientHeight
   let nextScrollTop = viewport.scrollTop
 
@@ -437,7 +441,7 @@ const centerAndFlashItem = (key: string) => {
     return
   }
 
-  const nextScrollTop = Math.max(0, itemIndex * ITEM_HEIGHT - Math.max(0, viewportHeight.value - ITEM_HEIGHT) / 2)
+  const nextScrollTop = Math.max(0, itemIndex * itemHeight.value - Math.max(0, viewportHeight.value - itemHeight.value) / 2)
   currentItemKey.value = key
   timelineViewportRef.value.scrollTop = nextScrollTop
   scrollTop.value = nextScrollTop
@@ -458,6 +462,12 @@ const centerAndFlashItem = (key: string) => {
     }, 1800)
   })
 }
+
+watch(itemHeight, (height, old) => {
+  const viewport = timelineViewportRef.value
+  if (viewport) viewport.scrollTop = scrollTop.value / old * height
+  syncViewportMetrics()
+}, { flush: 'post' })
 
 watch(() => props.items, (items) => {
   if (currentItemKey.value && !items.some(item => props.getItemKey(item) === currentItemKey.value)) {
@@ -522,6 +532,9 @@ const exportSelectedOnlyModel = computed({
 </script>
 
 <style scoped>
+.is-compact { height: 46px; padding: 1px 6px; gap: 0; }
+.is-compact :deep(.el-checkbox) { height: 22px; }
+.is-compact .timeline-item-desc { font-size: 12px; -webkit-line-clamp: 1; }
 .timeline-item-desc {
   display: -webkit-box;
   overflow: hidden;
