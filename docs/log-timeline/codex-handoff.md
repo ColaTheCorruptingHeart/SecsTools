@@ -1,5 +1,7 @@
 # SECS 日志时间线分析页 · Codex 开发交接
 
+> 2026-12-25 换机请先读[回家续接文档](codex-handoff-home-2026-12-25.md)。本文后半部分保留早期规划，第二轮七个阶段已完成。
+
 交接日期 2026-12-24 ｜ 仓库 `SecsTools` ｜ 分支 `refactoring` ｜ 功能基线 `88851fe` ｜ 页面 `/tools/log-timeline-analyzer`
 
 ## 2026-12-25 200 万行性能优化
