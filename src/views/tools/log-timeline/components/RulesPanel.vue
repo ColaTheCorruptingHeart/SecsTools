@@ -1,16 +1,20 @@
 ﻿<template>
-  <div class="lg:w-64 xl:w-72 flex-shrink-0 bg-surface rounded-xl border border-border shadow-sm flex flex-col h-[500px] lg:h-full overflow-hidden">
-    <div class="bg-fill-light border-b border-border p-2 font-medium text-sm grid grid-cols-[minmax(0,1fr)_72px_auto] items-center gap-1.5 text-fg-regular flex-none">
-      <div class="min-w-0 truncate">
-        <span>CEID匹配规则</span>
+  <div class="lg:w-64 xl:w-72 flex-shrink-0 bg-surface rounded-xl border border-border shadow-sm flex flex-col h-[630px] lg:h-full overflow-hidden">
+    <div class="bg-fill-light border-b border-border p-2 flex items-center justify-between text-sm font-medium">
+      <span>CEID 来源 · {{ sources.filter(row => row.enabled).length }}</span>
+      <el-button size="small" type="primary" plain @click="emit('openCustomCeid')">管理来源</el-button>
+    </div>
+    <div class="px-3 py-1 max-h-32 overflow-auto shrink-0">
+      <div v-for="row in sources" :key="row.id" class="flex gap-2 items-center text-xs">
+        <el-checkbox v-model="row.enabled" size="small" :aria-label="'启用 ' + row.name" @change="emit('rulesChanged')" />
+        <span class="font-mono font-semibold">S{{ row.s }}F{{ row.f }}</span>
+        <span class="truncate text-fg-muted" :title="row.name">{{ row.name === 'S' + row.s + 'F' + row.f ? '' : row.name }}</span>
+        <span class="ml-auto font-mono text-fg-muted truncate" :title="row.keyPos">{{ row.keyPos }}</span>
       </div>
-      <div class="w-[72px] min-w-0">
-        <el-select :model-value="ceidMatchMode" size="small" class="w-full" @update:model-value="onCeidMatchModeChange">
-          <el-option label="S6F11" value="S6F11" />
-          <el-option label="S6F3" value="S6F3" />
-          <el-option label="自定义" value="CUSTOM" />
-        </el-select>
-      </div>
+      <p v-if="!sources.length" class="text-xs text-fg-muted py-2">通过“管理来源”添加报文和路径</p>
+    </div>
+    <div class="bg-fill-light border-y border-border p-2 flex justify-between items-center text-sm font-medium">
+      <span>CEID 事件字典</span>
       <el-button size="small" type="primary" plain @click="emit('openCeidImport')">导入</el-button>
     </div>
     <div class="flex-1 overflow-auto p-2 custom-scrollbar border-b border-border min-h-0">
@@ -68,10 +72,10 @@
 
 <script setup lang="ts">
 import { Delete, Edit } from '@element-plus/icons-vue'
-import type { CeidMatchMode, RuleItem, SxFyRuleItem } from '../types'
+import type { CeidExtractor, RuleItem, SxFyRuleItem } from '../types'
 
-const props = defineProps<{
-  ceidMatchMode: CeidMatchMode
+defineProps<{
+  sources: CeidExtractor[]
   rulesList: RuleItem[]
   sxfyList: SxFyRuleItem[]
   predefineColors: string[]
@@ -81,7 +85,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   openCeidImport: []
-  updateCeidMatchMode: [mode: CeidMatchMode]
   openCustomCeid: []
   openSxFyAdd: []
   openSxFyEdit: [rule: SxFyRuleItem]
@@ -92,20 +95,4 @@ const emit = defineEmits<{
   rulesChanged: []
   highlightChanged: []
 }>()
-
-const onCeidMatchModeChange = (value: string | number | boolean | undefined) => {
-  if (value === 'CUSTOM') {
-    emit('openCustomCeid')
-    return
-  }
-
-  if (value === 'S6F11' || value === 'S6F3') {
-    if (value !== props.ceidMatchMode) {
-      emit('updateCeidMatchMode', value)
-    }
-    return
-  }
-
-  emit('updateCeidMatchMode', props.ceidMatchMode)
-}
 </script>

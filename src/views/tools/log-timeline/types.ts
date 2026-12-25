@@ -11,6 +11,12 @@ export interface CeidMatchRule {
   keyPos: string
 }
 
+export interface CeidExtractor extends CeidMatchRule {
+  id: string
+  name: string
+  enabled: boolean
+}
+
 export interface RuleItem {
   ceid: string
   desc: string
@@ -36,6 +42,11 @@ export interface TimelineItem {
   time: string
   sxFy: string
   ceid: string
+  /** Index in this import's ordered message blocks. Virtual markers have no index. */
+  messageId?: number
+  keyValue?: string
+  keyPath?: string
+  sources?: { id: string; line: number; path: string }[]
   ruleId?: string
   desc: string
   line: number
@@ -57,7 +68,19 @@ export interface LogTimelineAnalysisResult {
   timeline: TimelineItem[]
   diagnostics: TimelineParseDiagnostic[]
   messageCount: number
+  blocks: LogMessageBlock[]
 }
+
+export interface LogTimelineWorkerRequest {
+  logContent: string
+  rulesList: RuleItem[]
+  sxfyList: SxFyRuleItem[]
+  ceidExtractors: CeidExtractor[]
+}
+
+export type LogTimelineWorkerResponse =
+  | ({ type: 'success' } & LogTimelineAnalysisResult)
+  | { type: 'error'; error: string }
 
 export interface ExportedMatchedBlock {
   uniqueKey: number

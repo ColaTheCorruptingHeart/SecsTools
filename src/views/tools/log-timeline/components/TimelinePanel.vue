@@ -1,18 +1,12 @@
 ﻿<template>
-  <div class="lg:w-72 xl:w-80 shrink-0 bg-surface rounded-xl border border-border shadow-sm flex flex-col overflow-hidden h-72 lg:h-full">
+  <div class="lg:w-72 xl:w-80 shrink-0 bg-surface rounded-xl border border-border shadow-sm flex flex-col overflow-hidden h-[460px] lg:h-full">
     <div class="bg-fill-light border-b border-border font-medium text-sm flex flex-col text-fg-regular shrink-0">
       <div class="p-2 px-4 flex justify-between items-center">
         <span>时间线</span>
-        <el-tag size="small" type="info" round>找到 {{ items.length }} 条记录</el-tag>
+        <span class="font-mono text-xs tabular-nums" data-testid="event-count">{{ selectableItems.length }} / {{ events.length }} 个事件</span>
+        <el-button size="small" link type="primary" @click="filters = emptyFilters()">重置筛选</el-button>
       </div>
-      <div class="px-2 pb-2 flex gap-2">
-        <el-select v-model="filterSxFyModel" size="small" placeholder="SxFy过滤" clearable class="flex-1">
-          <el-option v-for="opt in availableSxFyOptions" :key="opt" :label="opt" :value="opt" />
-        </el-select>
-        <el-select v-model="filterDescModel" size="small" placeholder="关键值过滤" clearable multiple collapse-tags collapse-tags-tooltip class="flex-1" :disabled="!filterSxFyModel">
-          <el-option v-for="opt in availableDescOptions" :key="opt" :label="opt" :value="opt" />
-        </el-select>
-      </div>
+      <TimelineFilters v-model="filters" :events="events" :names="sourceNames" />
     </div>
 
     <div
@@ -75,7 +69,7 @@
                     backgroundColor: getMarkerColor(virtualItem.item.ceid, virtualItem.item.type, virtualItem.item.ruleId) + '20',
                     borderColor: getMarkerColor(virtualItem.item.ceid, virtualItem.item.type, virtualItem.item.ruleId) + '40'
                   }"
-                >{{ virtualItem.item.type === 'CEID' ? 'CEID' : 'SxFy' }}: {{ virtualItem.item.ceid }}</span>
+                >{{ virtualItem.item.sxFy }}{{ virtualItem.item.ceid ? ' · CEID ' + virtualItem.item.ceid : '' }}</span>
                 <el-checkbox
                   v-if="!isRangeMarker(virtualItem.item)"
                   :model-value="selectedItemKeySet.has(getItemKey(virtualItem.item))"
@@ -84,7 +78,8 @@
                 />
               </div>
             </div>
-            <div class="timeline-item-desc text-sm font-medium text-fg-regular group-hover:opacity-80 leading-tight">
+            <div :title="describeSources(virtualItem.item)"
+              class="timeline-item-desc text-sm font-medium text-fg-regular group-hover:opacity-80 leading-tight">
               {{ virtualItem.item.desc }}
               <span v-if="isRangeMarker(virtualItem.item) && virtualItem.item.sxFy" class="ml-1 font-mono text-xs text-fg-muted">
                 {{ virtualItem.item.sxFy }}
@@ -93,10 +88,14 @@
           </div>
         </div>
       </div>
-      <el-empty v-else description="暂无符合规则的数据" :image-size="60" />
+      <el-empty v-else :description="events.length ? '当前筛选无结果，请重置筛选或检查搜索范围' : '暂无符合规则的数据'" :image-size="60" />
     </div>
 
     <div class="p-2 border-t border-border flex-none flex flex-col gap-2 bg-fill-light">
+      <div class="flex items-center justify-between text-xs text-fg-muted">
+        <span>已勾选 {{ selectedItemKeys.length }} · 可见 {{ visibleChecked }}</span>
+        <span>导出 {{ exportCount }} 条报文</span>
+      </div>
       <div class="flex items-center gap-4 flex-wrap">
         <el-checkbox v-model="exportKeepTimeLineModel" size="small">保留时间行</el-checkbox>
         <el-checkbox v-model="exportSelectedOnlyModel" size="small">只导出已勾选报文</el-checkbox>
@@ -141,6 +140,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { CircleCheck, CircleClose, Connection, Download, PriceTag } from '@element-plus/icons-vue'
+import { emptyFilters, type Filters } from '../filters'
+import TimelineFilters from './TimelineFilters.vue'
 import type { RangeMarkerKind, TimelineItem } from '../types'
 
 const ITEM_HEIGHT = 76
@@ -149,10 +150,10 @@ const OVERSCAN_COUNT = 6
 const props = defineProps<{
   items: TimelineItem[]
   selectedItemKeys: string[]
-  filterSxFy: string
-  filterDesc: string[]
-  availableSxFyOptions: string[]
-  availableDescOptions: string[]
+  events: TimelineItem[]
+  sourceNames: Map<string, string>
+  visibleChecked: number
+  exportCount: number
   exportKeepTimeLine: boolean
   exportSelectedOnly: boolean
   canExport: boolean
@@ -169,8 +170,6 @@ const emit = defineEmits<{
   timelineContextMenuOpened: []
   exportLogs: []
   exportCommandSet: []
-  'update:filterSxFy': [value: string]
-  'update:filterDesc': [value: string[]]
   'update:exportKeepTimeLine': [value: boolean]
   'update:exportSelectedOnly': [value: boolean]
 }>()
@@ -191,6 +190,11 @@ const isRangeMarker = (item: TimelineItem) => item.type === 'RangeMarker'
 
 const hasRangeMarker = (item: TimelineItem, marker: RangeMarkerKind) => {
   return item.rangeMarkers?.includes(marker) ?? false
+}
+
+function describeSources(item: TimelineItem) {
+  return item.sources?.map(source => (props.sourceNames.get('ceid/' + source.id) ?? source.id) + ' · L' + source.line)
+    .join('\n') || item.desc
 }
 
 const getItemMarkerColor = (item: TimelineItem) => {
@@ -500,19 +504,7 @@ defineExpose({
   centerAndFlashItem
 })
 
-const filterSxFyModel = computed({
-  get: () => props.filterSxFy,
-  set: (value: string | null | undefined) => {
-    emit('update:filterSxFy', value || '')
-  }
-})
-
-const filterDescModel = computed({
-  get: () => props.filterDesc,
-  set: (value: string[] | undefined) => {
-    emit('update:filterDesc', value ?? [])
-  }
-})
+const filters = defineModel<Filters>('filters', { required: true })
 
 const exportKeepTimeLineModel = computed({
   get: () => props.exportKeepTimeLine,

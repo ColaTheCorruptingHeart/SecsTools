@@ -1,6 +1,6 @@
 ﻿<template>
-  <div class="flex-1 bg-surface rounded-xl border border-border shadow-sm flex flex-col overflow-hidden min-h-75 lg:min-h-0">
-    <div class="bg-fill-light border-b border-border px-4 py-2 flex items-center justify-between gap-3">
+  <div class="flex-1 min-w-0 bg-surface rounded-xl border border-border shadow-sm flex flex-col overflow-hidden min-h-[420px] lg:min-h-0">
+    <div class="bg-fill-light border-b border-border px-3 py-2 flex flex-wrap items-center justify-between gap-1">
       <div class="flex min-w-0 items-center gap-2 text-sm">
         <span class="shrink-0 font-medium text-fg-regular">日志内容</span>
         <span v-if="logFileName" class="truncate text-xs text-fg-placeholder" :title="logFileName">
@@ -9,7 +9,8 @@
       </div>
       <slot name="header-actions"></slot>
     </div>
-    <div class="flex-1 overflow-hidden relative group">
+    <slot name="search"></slot>
+    <div class="flex-1 min-h-0 overflow-hidden relative group">
       <div
         v-if="logContent !== null && performanceHint"
         class="pointer-events-none absolute top-3 right-4 z-20 rounded bg-fill-dark px-2 py-1 text-[11px] text-fg shadow-sm"

@@ -1,6 +1,7 @@
 ﻿<template>
   <div
     ref="pageRoot"
+    @keydown.capture="search.keydown"
     class="relative h-full flex flex-col gap-4"
     v-loading="loading"
     element-loading-text="正在解析日志文件，请稍候..."
@@ -13,15 +14,14 @@
     <div class="flex-1 flex flex-col lg:flex-row gap-2 min-h-0 overflow-y-auto lg:overflow-hidden custom-scrollbar">
         <!-- Left: Rules -->
         <RulesPanel
-        :ceid-match-mode="ceidMatchMode"
+        :sources="ceidExtractors"
         :rules-list="rulesList"
         :sxfy-list="sxfyList"
         :predefine-colors="predefineColors"
         :has-log-content="Boolean(logContent)"
         :export-loading="ruleExportHashing"
         @openCeidImport="importDialogVisible = true"
-        @updateCeidMatchMode="updateCeidMatchMode"
-        @openCustomCeid="openCustomCeidDialog"
+        @openCustomCeid="customCeidDialogVisible = true"
         @openSxFyAdd="openSxFyDialog()"
         @openSxFyEdit="openSxFyDialog($event)"
         @removeRule="removeRule"
@@ -47,8 +47,10 @@
         @ready="handleReady"
         @scroll="handleScroll"
       >
+        <template #search><LogSearchBar :search="search" /></template>
         <template #header-actions>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center flex-wrap gap-1 [&_.el-button]:!ml-0">
+            <el-button size="small" :disabled="!logContent" title="Ctrl+F" @click="search.show">查找</el-button>
             <el-button
               :type="canSendRecordedLogsToDiff ? 'primary' : 'default'"
               :plain="!canSendRecordedLogsToDiff"
@@ -85,18 +87,17 @@
         ref="timelinePanelRef"
         :items="filteredTimelineData"
         :selected-item-keys="selectedTimelineItemKeys"
-        :filter-sx-fy="filterSxFy"
-        :filter-desc="filterDesc"
-        :available-sx-fy-options="availableSxFyOptions"
-        :available-desc-options="availableDescOptions"
+        v-model:filters="filters"
+        :events="timelineData"
+        :source-names="sourceNames"
+        :export-count="exportCount"
+        :visible-checked="checkedFilteredTimelineData.length"
         :export-keep-time-line="exportKeepTimeLine"
         :export-selected-only="exportSelectedOnly"
         :can-export="canExportTimelineItems"
         :export-loading="matchedExportHashing"
         :get-marker-color="getMarkerColor"
         :get-item-key="getTimelineItemKey"
-        @update:filterSxFy="filterSxFy = $event"
-        @update:filterDesc="filterDesc = $event"
         @update:exportKeepTimeLine="exportKeepTimeLine = $event"
         @update:exportSelectedOnly="exportSelectedOnly = $event"
         @toggleItemChecked="toggleTimelineItemChecked"
@@ -184,7 +185,7 @@
       @save="saveSxFyRule"
     />
 
-    <CustomCeidDialog v-model="customCeidDialogVisible" :form="customCeidRule" @save="saveCustomCeidRule" />
+    <CustomCeidDialog v-model="customCeidDialogVisible" :sources="ceidExtractors" @save="saveSources" />
 
     <ExportFileNameDialog
       v-model="rangeExportDialogVisible"
@@ -239,9 +240,11 @@ import { Bottom, CopyDocument, DArrowLeft, DArrowRight, Delete, DocumentCopy, Do
 import { EditorView, lineNumbers, Decoration } from '@codemirror/view'
 import { Compartment, EditorState, Range, Text } from '@codemirror/state'
 import JSZip from 'jszip'
+import { emptyFilters, filterEvents } from './log-timeline/filters'
+import { legacyExtractors, parsePath, readRuleConfig } from './log-timeline/rules'
 import { LOG_TIMELINE_LIMITS } from './log-timeline/config'
 import { buildCommandFileBaseName, buildExportedMatchedBlocks, buildUniqueFileName } from './log-timeline/exporters'
-import { buildLogMessageBlocks, splitLogLines } from './log-timeline/parser'
+import { splitLogLines } from './log-timeline/parser'
 import { buildRangeMarkerTimeline } from './log-timeline/rangeMarkers'
 import {
   buildRangeExportFileName,
@@ -254,14 +257,14 @@ import {
   saveRangeExportMachineSettings
 } from './log-timeline/rangeExport'
 import type {
-  CeidMatchMode,
-  CeidMatchRule,
+  CeidExtractor,
   ExportedMatchedBlock,
   LogMessageBlock,
   RuleItem,
   SxFyRuleItem,
   TimelineItem,
-  TimelineParseDiagnostic
+  LogTimelineWorkerRequest,
+  LogTimelineWorkerResponse
 } from './log-timeline/types'
 import { formatSecsSml } from './secsSml'
 import { discardLogDiffTransferPayload, storeLogDiffTransferPayload } from './logDiffTransfer'
@@ -269,6 +272,8 @@ import { discardSecsSmlTransferText, storeSecsSmlTransferText } from './secsSmlT
 import CeidImportDialog from './log-timeline/components/CeidImportDialog.vue'
 import CustomCeidDialog from './log-timeline/components/CustomCeidDialog.vue'
 import ExportFileNameDialog from './log-timeline/components/ExportFileNameDialog.vue'
+import { useLogSearch } from './log-timeline/useLogSearch'
+import LogSearchBar from './log-timeline/components/LogSearchBar.vue'
 import LogViewerPanel from './log-timeline/components/LogViewerPanel.vue'
 import RulesPanel from './log-timeline/components/RulesPanel.vue'
 import SxFyRuleDialog from './log-timeline/components/SxFyRuleDialog.vue'
@@ -280,28 +285,6 @@ const pageRoot = ref<HTMLDivElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const jsonFileInput = ref<HTMLInputElement | null>(null)
 
-type LogTimelineWorkerSuccessMessage = {
-  type: 'success'
-  timeline: TimelineItem[]
-  diagnostics: TimelineParseDiagnostic[]
-  messageCount: number
-}
-
-type LogTimelineWorkerErrorMessage = {
-  type: 'error'
-  error: string
-}
-
-type LogTimelineWorkerResponse = LogTimelineWorkerSuccessMessage | LogTimelineWorkerErrorMessage
-
-type LogTimelineWorkerRequest = {
-  logContent: string
-  rulesList: RuleItem[]
-  sxfyList: SxFyRuleItem[]
-  ceidMatchMode: CeidMatchMode
-  customCeidRule?: CeidMatchRule
-}
-
 let mainContentElement: HTMLElement | null = null
 let previousMainPadding = ''
 let previousMainPaddingVariable = ''
@@ -309,9 +292,8 @@ let parseRequestVersion = 0
 
 const importDialogVisible = ref(false)
 const importText = ref('')
-const ceidMatchMode = ref<CeidMatchMode>('S6F11')
+const ceidExtractors = ref(legacyExtractors())
 const customCeidDialogVisible = ref(false)
-const customCeidRule = ref<CeidMatchRule>({ s: 6, f: 11, keyPos: '[0][1]' })
 
 const rulesList = ref<RuleItem[]>([])
 const sxfyList = ref<SxFyRuleItem[]>([
@@ -336,8 +318,8 @@ const logContent = ref<string | null>(null)
 const logFileName = ref('')
 const logDate = ref('')
 const defaultDocumentTitle = document.title
-const timelineData = ref<TimelineItem[]>([])
-const logMessageBlocks = ref<LogMessageBlock[]>([])
+const timelineData = shallowRef<TimelineItem[]>([])
+const logMessageBlocks = shallowRef<LogMessageBlock[]>([])
 const editorTotalLines = ref(1)
 const scrollInfo = ref({ bottomOffset: 0 })
 const recordedDiffLeftText = ref('')
@@ -524,8 +506,7 @@ const createParseWorkerRequest = (currentLogContent: string): LogTimelineWorkerR
     logContent: currentLogContent,
     rulesList: rulesList.value.map(rule => ({ ...rule })),
     sxfyList: sxfyList.value.map(rule => ({ ...rule })),
-    ceidMatchMode: ceidMatchMode.value,
-    customCeidRule: { ...customCeidRule.value }
+    ceidExtractors: ceidExtractors.value.map(source => ({ ...source }))
   }
 }
 
@@ -567,59 +548,32 @@ const getMarkerColor = (id: string, type: TimelineItem['type'] = 'CEID', ruleId?
   return ceidColorMap.value.get(id) ?? '#3b82f6'
 }
 
-const filterSxFy = ref<string>('')
-const filterDesc = ref<string[]>([])
+const filters = ref(emptyFilters())
+const sourceNames = computed(() => {
+  const names = new Map<string, string>()
+  for (const rule of ceidExtractors.value) {
+    names.set('ceid/' + rule.id, rule.name + ' · S' + rule.s + 'F' + rule.f + ' ' + rule.keyPos)
+  }
+  for (const rule of sxfyList.value) {
+    names.set('sf/' + rule.id, 'S' + rule.s + 'F' + rule.f + ' · ' + (rule.desc || rule.keyPos || '报文'))
+  }
+  return names
+})
+const baseEvents = computed(() => filterEvents(timelineData.value, filters.value))
 
-const availableSxFyOptions = computed(() => {
-  const sxfySet = new Set<string>()
-  timelineData.value.forEach(item => {
-    if (item.sxFy) {
-      sxfySet.add(item.sxFy)
-    } else if (item.ceid) {
-      const match = item.ceid.match(/S\d+F\d+/)
-      if (match) sxfySet.add(match[0])
-    }
-  })
-  return Array.from(sxfySet).sort()
+const search = useLogSearch(viewRef, logContent, logMessageBlocks, baseEvents)
+const businessFilteredTimelineData = computed(() => {
+  if (!search.linked.value || !search.active.value || search.error.value) return baseEvents.value
+  const hits = search.result.value.messages
+  return baseEvents.value.filter(item => item.messageId != null && hits[item.messageId])
 })
 
-const availableDescOptions = computed(() => {
-  if (!filterSxFy.value) return []
-
-  const descSet = new Set<string>()
-  timelineData.value.forEach(item => {
-    const isMatch = item.sxFy === filterSxFy.value
-
-    if (isMatch && item.desc) {
-      descSet.add(item.desc)
-    }
-  })
-
-  return Array.from(descSet).sort()
-})
-
-const rangeMarkerTimelineData = computed(() => {
-  return buildRangeMarkerTimeline(timelineData.value, logContent.value || '', [
+const filteredTimelineData = computed(() =>
+  buildRangeMarkerTimeline(businessFilteredTimelineData.value, logContent.value || '', [
     { kind: 'start', block: rangeStartBlock.value },
     { kind: 'end', block: rangeEndBlock.value }
   ], getMessageBlockText)
-})
-
-const filteredTimelineData = computed(() => {
-  return rangeMarkerTimelineData.value.filter(item => {
-    if (item.rangeMarkers?.length) return true
-
-    if (filterSxFy.value) {
-      if (item.sxFy !== filterSxFy.value) return false
-      if (filterDesc.value.length > 0 && !filterDesc.value.includes(item.desc)) return false
-    }
-    return true
-  })
-})
-
-const businessFilteredTimelineData = computed(() => {
-  return filteredTimelineData.value.filter(item => item.type !== 'RangeMarker')
-})
+)
 
 const highlightDisabled = computed(() => {
   return businessFilteredTimelineData.value.length > LOG_TIMELINE_LIMITS.highlightDecorationMaxCount
@@ -687,34 +641,15 @@ const logViewerPerformanceHint = computed(() => {
   return ''
 })
 
-const getTimelineItemKey = (item: TimelineItem) => {
-  return [
-    item.type || 'CEID',
-    item.line,
-    item.time,
-    item.sxFy,
-    item.ceid,
-    item.ruleId || '',
-    item.desc
-  ].join('|')
-}
-
-const updateCeidMatchMode = (mode: CeidMatchMode) => {
-  if (ceidMatchMode.value === mode) {
-    return
-  }
-
-  ceidMatchMode.value = mode
-  if (logContent.value) {
-    applyRulesAndParse()
-  }
-}
+const getTimelineItemKey = (item: TimelineItem) =>
+  [item.messageId ?? item.line, item.type, item.ruleId ?? item.ceid].join('|')
 
 const selectedTimelineItemKeySet = computed(() => {
   return new Set(selectedTimelineItemKeys.value)
 })
 
 const checkedFilteredTimelineData = computed(() => {
+  if (!selectedTimelineItemKeys.value.length) return []
   return businessFilteredTimelineData.value.filter(item => {
     return selectedTimelineItemKeySet.value.has(getTimelineItemKey(item))
   })
@@ -722,6 +657,17 @@ const checkedFilteredTimelineData = computed(() => {
 
 const exportTimelineItems = computed(() => {
   return exportSelectedOnly.value ? checkedFilteredTimelineData.value : businessFilteredTimelineData.value
+})
+
+// Filtering preserves message order, so consecutive events share one export block.
+const exportCount = computed(() => {
+  let count = 0
+  let previous: number | undefined
+  for (const item of exportTimelineItems.value) {
+    if (item.messageId !== previous) count++
+    previous = item.messageId
+  }
+  return count
 })
 
 const canExportTimelineItems = computed(() => {
@@ -804,7 +750,7 @@ const handleTimelineContextAction = ({ action, key }: { action: 'selectAll' | 'c
     })
   } else if (action === 'selectSameCeid') {
     currentItems.forEach(item => {
-      if (item.ceid === contextItem.ceid) {
+      if (contextItem.type === 'CEID' && item.type === 'CEID' && item.ceid === contextItem.ceid) {
         nextKeys.add(getTimelineItemKey(item))
       }
     })
@@ -1303,8 +1249,8 @@ const sendRecordedLogsToGeneralDiffCompare = () => {
   }
 }
 
-const rebuildLogMessageBlocks = (content: string | null) => {
-  logMessageBlocks.value = content ? buildLogMessageBlocks(splitLogLines(content)) : []
+const resetMessageBlocks = () => {
+  logMessageBlocks.value = []
   clearRangeMarkers()
   clearMessageBlockFlash()
   clearHoveredMessageBlock()
@@ -1381,30 +1327,19 @@ const handleWindowResize = () => {
 }
 
 const handleWindowKeydown = (event: KeyboardEvent) => {
+  if (event.target === document.body) search.keydown(event)
   if (event.key === 'Escape') {
     closeMessageBlockContextMenu()
   }
 }
 
-watch(logContent, rebuildLogMessageBlocks)
+watch(logContent, resetMessageBlocks)
 
 watch(logFileName, (fileName) => {
   document.title = fileName ? `${fileName} - ${defaultDocumentTitle}` : defaultDocumentTitle
 })
 
-watch([filterSxFy, filterDesc], ([newSxFy], [oldSxFy]) => {
-  if (newSxFy !== oldSxFy) {
-    if (newSxFy) {
-      const newArr = filterDesc.value.filter(desc => availableDescOptions.value.includes(desc))
-      if (newArr.length !== filterDesc.value.length) {
-        filterDesc.value = newArr
-      }
-    } else if (filterDesc.value.length > 0) {
-      filterDesc.value = []
-    }
-  }
-  updateHighlights()
-}, { deep: true })
+watch(businessFilteredTimelineData, () => updateHighlights())
 
 const getRandomDistinctColor = () => {
   const h = Math.floor(Math.random() * 360)
@@ -1507,7 +1442,14 @@ const saveSxFyRule = (formValue: SxFyRuleItem) => {
   const nextForm = { ...formValue }
   if (nextForm.keyPos) nextForm.keyPos = nextForm.keyPos.trim()
 
-    // Conflict Check
+  if (nextForm.keyPos) {
+    try {
+      parsePath(nextForm.keyPos)
+    } catch (error) {
+      ElMessage.warning(getErrorMessage(error))
+      return
+    }
+  }
   const exists = sxfyList.value.find(r => r.s === nextForm.s && r.f === nextForm.f && r.keyPos === nextForm.keyPos && r.id !== nextForm.id)
     if (exists) {
         ElMessage.warning('该 SxFy 规则及对应关键值位置已存在，请勿重复添加')
@@ -1625,13 +1567,9 @@ const exportMarkedRangeLogs = async () => {
   }
 }
 
-const openCustomCeidDialog = () => { customCeidDialogVisible.value = true }
-const saveCustomCeidRule = (rule: CeidMatchRule) => {
-  if (!/^(?:\[\d+\])+$/.test(rule.keyPos)) { ElMessage.warning('关键值位置格式应为 [0][1]'); return }
-  customCeidRule.value = { ...rule }
-  ceidMatchMode.value = 'CUSTOM'
-  customCeidDialogVisible.value = false
-  if (logContent.value) applyRulesAndParse()
+const saveSources = (sources: CeidExtractor[]) => {
+  ceidExtractors.value = sources
+  applyRulesAndParse()
 }
 
 const confirmRangeExport = ({ machineId, batchId }: { machineId: string, batchId: string }) => {
@@ -1687,7 +1625,7 @@ const prepareMatchedExport = async (kind: MatchedExportKind) => {
     return
   }
 
-  const exportedBlocks = buildExportedMatchedBlocks(logContent.value, exportItems, exportKeepTimeLine.value)
+  const exportedBlocks = buildExportedMatchedBlocks(logContent.value, exportItems, exportKeepTimeLine.value, logMessageBlocks.value)
 
   if (!exportedBlocks.length) {
     ElMessage.warning('未能根据命中记录定位到完整报文')
@@ -1861,6 +1799,7 @@ const getHighlightExtension = (timeline: typeof timelineData.value, doc: Text) =
 }
 
 const extensions = [
+  search.extension,
   baseTheme,
   lineNumbers(),
   EditorState.readOnly.of(true),
@@ -1922,6 +1861,7 @@ const resetDragImportState = () => {
 }
 
 const resetLogImportState = () => {
+  filters.value = emptyFilters()
   parseRequestVersion += 1
   logContent.value = null
   logFileName.value = ''
@@ -1956,6 +1896,11 @@ const importLogFiles = (files: File[]) => {
   setTimeout(async () => {
     try {
       const { mergedText, fileCount, firstFileName, firstFileDate } = await readAndMergeLogFiles(files)
+      if (!mergedText) {
+        loading.value = false
+        ElMessage.warning('日志文件内容为空')
+        return
+      }
       logContent.value = mergedText
       logFileName.value = firstFileName
       logDate.value = firstFileDate
@@ -2068,6 +2013,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  parseRequestVersion++
   document.title = defaultDocumentTitle
   document.removeEventListener('click', handleDocumentClick)
   window.removeEventListener('resize', handleWindowResize)
@@ -2095,15 +2041,12 @@ const onJsonFileSelected = async (e: Event) => {
   if (!file) return
   try {
     const text = await file.text()
-    const data = JSON.parse(text)
-    if (data.ceidMatchMode === 'S6F11' || data.ceidMatchMode === 'S6F3' || data.ceidMatchMode === 'CUSTOM') {
-      ceidMatchMode.value = data.ceidMatchMode
-    }
-    if (data.customCeidRule && typeof data.customCeidRule.s === 'number' && typeof data.customCeidRule.f === 'number' && typeof data.customCeidRule.keyPos === 'string') {
-      customCeidRule.value = { ...data.customCeidRule }
-    }
-    if (data.ceidRules) rulesList.value = data.ceidRules
-    if (data.sxfyRules) sxfyList.value = data.sxfyRules
+    const data = readRuleConfig(JSON.parse(text))
+    filters.value = emptyFilters()
+    selectedTimelineItemKeys.value = []
+    ceidExtractors.value = data.ceidExtractors
+    rulesList.value = data.ceidRules
+    sxfyList.value = data.sxfyRules
     ElMessage.success('配置导入成功')
     if (logContent.value) applyRulesAndParse()
   } catch (err: unknown) {
@@ -2118,8 +2061,8 @@ const exportJsonConfig = async () => {
   }
 
   const data = {
-    ceidMatchMode: ceidMatchMode.value,
-    customCeidRule: customCeidRule.value,
+    schemaVersion: 2,
+    ceidExtractors: ceidExtractors.value,
     ceidRules: rulesList.value,
     sxfyRules: sxfyList.value
   }
@@ -2182,8 +2125,7 @@ const clearAllData = () => {
     type: 'warning'
   }).then(() => {
     parseRequestVersion += 1
-    ceidMatchMode.value = 'S6F11'
-    customCeidRule.value = { s: 6, f: 11, keyPos: '[0][1]' }
+    ceidExtractors.value = legacyExtractors()
     rulesList.value = []
     sxfyList.value = [
       { id: 'default-s2f41', s: 2, f: 41, keyPos: '[0][0]', color: '#f97316', enabled: true, desc: 'RCMD' },
@@ -2197,8 +2139,7 @@ const clearAllData = () => {
     selectedTimelineItemKeys.value = []
     lastSelectedTimelineItemKey.value = null
     exportSelectedOnly.value = false
-    filterSxFy.value = ''
-    filterDesc.value = []
+    filters.value = emptyFilters()
     clearRecordedDiffLogs()
     clearRangeMarkers()
     clearMessageBlockFlash()
@@ -2219,6 +2160,7 @@ const applyRulesAndParse = () => {
   loading.value = true
 
   setTimeout(async () => {
+    if (requestVersion !== parseRequestVersion) return
     try {
       const response = await runLogTimelineWorker(createParseWorkerRequest(currentLogContent))
 
@@ -2230,6 +2172,7 @@ const applyRulesAndParse = () => {
         throw new Error(response.error)
       }
 
+      logMessageBlocks.value = response.blocks
       timelineData.value = response.timeline
       const errorCount = response.diagnostics.filter(diagnostic => diagnostic.severity === 'error').length
       if (response.diagnostics.length) {
@@ -2237,16 +2180,15 @@ const applyRulesAndParse = () => {
           `已分析 ${response.messageCount.toLocaleString()} 条消息，${response.diagnostics.length.toLocaleString()} 项 SML 诊断（${errorCount.toLocaleString()} 项错误）`
         )
       }
-      selectedTimelineItemKeys.value = []
-      lastSelectedTimelineItemKey.value = null
-      if (viewRef.value) {
-        editorTotalLines.value = viewRef.value.state.doc.lines
+      const selected = selectedTimelineItemKeySet.value
+      if (selected.size) {
+        selectedTimelineItemKeys.value = response.timeline.map(getTimelineItemKey).filter(key => selected.has(key))
       }
+      lastSelectedTimelineItemKey.value = null
 
       if (viewRef.value) {
         editorTotalLines.value = viewRef.value.state.doc.lines
         syncScrollGeometry(viewRef.value)
-        updateHighlights()
       }
     } catch (err: unknown) {
       if (requestVersion === parseRequestVersion) {
@@ -2279,6 +2221,8 @@ const flashMessageBlockByLine = (lineNumber: number) => {
 </script>
 
 <style scoped>
+:deep(.log-match) { background: #fde68a; color: #422006; border-radius: 2px; }
+:deep(.log-match-current) { background: #fdba74; outline: 2px solid #ea580c; }
 .custom-textarea :deep(.el-textarea__inner) {
   padding: 0.5rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
