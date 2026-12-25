@@ -1,10 +1,28 @@
 import type { CeidExtractor, CeidMatchMode, CeidMatchRule, RuleItem, SxFyRuleItem } from './types'
 
 export interface RuleConfig {
-  schemaVersion: 2
+  schemaVersion: 2 | 3
   ceidExtractors: CeidExtractor[]
   ceidRules: RuleItem[]
   sxfyRules: SxFyRuleItem[]
+}
+
+// 来源 ID 必须非空。Public 用缺省 dictionaryId 表示，避免与用户导入的来源 ID 冲突。
+export function indexDictionaries(rules: RuleItem[]) {
+  const dictionaries = new Map<string, Map<string, RuleItem>>()
+  for (const rule of rules) {
+    if (rule.enabled === false) continue
+    const id = rule.dictionaryId ?? ''
+    let entries = dictionaries.get(id)
+    if (!entries) {
+      entries = new Map()
+      dictionaries.set(id, entries)
+    }
+    entries.set(rule.ceid, rule)
+  }
+  const shared = dictionaries.get('')
+  return (ceid: string, sourceId?: string) =>
+    (sourceId ? dictionaries.get(sourceId)?.get(ceid) : undefined) ?? shared?.get(ceid)
 }
 
 export function legacyExtractors(mode: CeidMatchMode = 'S6F11', custom?: CeidMatchRule): CeidExtractor[] {
@@ -63,7 +81,7 @@ export function readRuleConfig(input: unknown): RuleConfig {
     schemaVersion?: number; ceidMatchMode?: CeidMatchMode; customCeidRule?: CeidMatchRule
   }
   const legacy = data.schemaVersion == null || data.schemaVersion === 1
-  if (!legacy && data.schemaVersion !== 2) throw new Error('不支持的规则版本')
+  if (!legacy && data.schemaVersion !== 2 && data.schemaVersion !== 3) throw new Error('不支持的规则版本')
   if (legacy) {
     if (data.ceidExtractors !== undefined || !['S6F11', 'S6F3', 'CUSTOM'].includes(data.ceidMatchMode ?? '')) {
       throw new Error('旧版 CEID 模式无效')
@@ -75,15 +93,20 @@ export function readRuleConfig(input: unknown): RuleConfig {
     validateExtractor(rule)
     return rule.id
   })
+  const sourceIds = new Set(ceidExtractors.map(source => source.id))
   const ceidRules = validateList(data.ceidRules, 'CEID 字典', rule => {
     checkDisplay(rule)
     if (typeof rule.desc !== 'string') throw new Error('缺少事件描述')
-    return rule.ceid
-  })
+    if (typeof rule.ceid !== 'string' || !rule.ceid.trim()) throw new Error('CEID 不能为空')
+    if (rule.dictionaryId !== undefined && (data.schemaVersion !== 3 || !sourceIds.has(rule.dictionaryId))) {
+      throw new Error('专属字典需要版本 3 和有效的来源标识')
+    }
+    return JSON.stringify([rule.dictionaryId, rule.ceid])
+  }).map(rule => ({ ...rule, enabled: rule.enabled !== false }))
   const sxfyRules = validateList(data.sxfyRules, 'SxFy 规则', rule => {
     checkDisplay(rule)
     validatePosition({ ...rule, keyPos: rule.keyPos === '' ? '[0]' : rule.keyPos ?? '[0]' })
     return rule.id
   })
-  return { schemaVersion: 2, ceidExtractors, ceidRules, sxfyRules }
+  return { schemaVersion: data.schemaVersion === 3 ? 3 : 2, ceidExtractors, ceidRules, sxfyRules }
 }

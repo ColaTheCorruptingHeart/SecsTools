@@ -13,10 +13,10 @@
         <el-icon class="dock-arrow"><DArrowRight /></el-icon>
       </button>
     </div>
-    <div v-show="tab === '场景与区间'" class="min-h-0 overflow-auto flex-1">
+    <el-scrollbar v-show="tab === '场景与区间'" class="min-h-0 flex-1">
       <slot name="bookmarks" :jump="jump" />
-    </div>
-    <div v-if="tab && tab !== '场景与区间'" class="min-h-0 overflow-auto flex-1">
+    </el-scrollbar>
+    <div v-if="tab && tab !== '场景与区间'" class="min-h-0 flex-1">
       <TimelineStatistics v-if="tab === '统计'" :events="visibleEvents" :files="files" :transactions="transactions" @jump="jump" />
       <template v-else-if="tab === '搜索结果'">
         <div v-if="!result.count" class="p-3">
@@ -44,7 +44,7 @@
       </template>
       <MessageInspector v-else-if="tab === 'SML 树' || tab === '规则预览'" :preview="tab === '规则预览'"
         :doc="doc" :block="block" :events="events" :request="request" @jump="jump" />
-      <div v-else-if="tab === '报文详情'" class="p-2">
+      <el-scrollbar v-else-if="tab === '报文详情'" view-class="p-2">
         <p v-if="!block">请在原文或时间线选择报文</p>
         <template v-else>
           <p class="px-2 py-1 font-medium break-all">{{ file?.name }} · L{{ block.startLine }}–{{ block.endLine }} · 同报文 {{ related.length }} 个事件</p>
@@ -63,13 +63,14 @@
             <button class="break-all text-left" @click="jump(event.line)">
               L{{ event.line }} · {{ event.sxFy }} · {{ event.desc }}
               {{ event.ceid ? ' · CEID ' + event.ceid : names.get('sf/' + event.ruleId) }}
+              <span v-if="event.ceid"> · 字典 {{ event.dictionaryId ? names.get('ceid/' + event.dictionaryId) : 'Public' }}</span>
               {{ event.keyPath ? event.keyPath + ' = ' + event.keyValue : '' }}
             </button>
             <button v-for="source in event.sources" :key="source.id" class="block text-primary"
               @click="jump(source.line)">L{{ source.line }} · {{ names.get('ceid/' + source.id) || source.path }}</button>
           </div>
         </template>
-      </div>
+      </el-scrollbar>
     </div>
   </section>
 </template>

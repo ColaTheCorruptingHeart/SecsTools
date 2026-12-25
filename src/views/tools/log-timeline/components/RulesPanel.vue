@@ -1,80 +1,85 @@
-﻿<template>
-  <div class="flex flex-col h-full min-h-[420px] overflow-hidden">
-    <div class="bg-fill-light border-b border-border p-2 flex items-center justify-between text-sm font-medium">
-      <span>CEID 来源 · {{ sources.filter(row => row.enabled).length }}</span>
-      <el-button size="small" type="primary" plain @click="emit('openCustomCeid')">管理来源</el-button>
-    </div>
-    <div class="px-3 py-1 max-h-32 overflow-auto shrink-0">
-      <div v-for="row in sources" :key="row.id" class="flex gap-2 items-center text-xs">
-        <el-checkbox v-model="row.enabled" size="small" :aria-label="'启用 ' + row.name" @change="emit('rulesChanged')" />
-        <span class="font-mono font-semibold">S{{ row.s }}F{{ row.f }}</span>
-        <span class="truncate text-fg-muted" :title="row.name">{{ row.name === 'S' + row.s + 'F' + row.f ? '' : row.name }}</span>
-        <span class="ml-auto font-mono text-fg-muted truncate" :title="row.keyPos">{{ row.keyPos }}</span>
-      </div>
-      <p v-if="!sources.length" class="text-xs text-fg-muted py-2">通过“管理来源”添加报文和路径</p>
-    </div>
-    <div class="bg-fill-light border-y border-border p-2 flex justify-between items-center text-sm font-medium">
-      <span>CEID 事件字典</span>
-      <el-button size="small" type="primary" plain @click="emit('openCeidImport')">导入</el-button>
-    </div>
-    <div class="flex-1 overflow-auto p-2 custom-scrollbar border-b border-border min-h-0">
-      <div v-if="rulesList.length > 0" class="flex flex-col gap-2">
-        <div v-for="(rule, index) in rulesList" :key="index" class="flex items-center gap-2 bg-fill-light p-1.5 rounded border border-border transition-opacity" :class="{ 'opacity-40': rule.enabled === false }">
-          <el-checkbox v-model="rule.enabled" size="small" @change="emit('rulesChanged')" style="margin-right: 0;" />
-          <el-color-picker v-model="rule.color" size="small" @change="emit('highlightChanged')" :disabled="rule.enabled === false" :predefine="predefineColors" />
-          <div class="flex-1 min-w-0 flex items-baseline gap-1.5 overflow-hidden">
-            <div class="text-[11px] font-mono font-bold text-fg-regular shrink-0">{{ rule.ceid }}</div>
-            <div class="text-[10px] text-fg-muted truncate" :title="rule.desc">{{ rule.desc }}</div>
+<template>
+  <el-scrollbar view-class="h-full">
+    <div class="flex flex-col h-full min-h-[420px]">
+      <RuleSections :counts="{ sources: sources.filter(row => row.enabled).length, dictionary: visibleRules.length, sxfy: sxfyList.length }">
+        <template #sourcesAction>
+          <el-button size="small" type="primary" plain @click="emit('openCustomCeid')">管理来源</el-button>
+        </template>
+        <template #sources>
+          <el-scrollbar view-class="px-3">
+            <div v-for="row in sources" :key="row.id" class="flex gap-2 items-center text-xs">
+              <el-checkbox v-model="row.enabled" size="small" :aria-label="'启用 ' + row.name" @change="emit('rulesChanged')" />
+              <span class="font-mono font-semibold">S{{ row.s }}F{{ row.f }}</span>
+              <span class="truncate text-fg-muted" :title="row.name">{{ row.name === 'S' + row.s + 'F' + row.f ? '' : row.name }}</span>
+              <span class="ml-auto font-mono text-fg-muted truncate" :title="row.keyPos">{{ row.keyPos }}</span>
+            </div>
+            <p v-if="!sources.length" class="text-xs text-fg-muted py-2">通过“管理来源”添加报文和路径</p>
+          </el-scrollbar>
+        </template>
+        <template #dictionaryAction>
+          <el-button size="small" type="primary" plain @click="emit('openCeidImport')">导入</el-button>
+        </template>
+        <template #dictionary>
+          <div class="px-2 pt-2">
+            <el-select v-model="dictionary" size="small" aria-label="当前 CEID 字典" :empty-values="[null, undefined]">
+              <el-option label="Public · 公共字典" value="" />
+              <el-option v-for="source in sources" :key="source.id" :value="source.id" :label="sourceLabel(source)" />
+            </el-select>
+            <p class="text-[11px] text-fg-muted mt-1">{{ dictionary ? '优先使用本字典，未命中时查 Public' : '适用于所有来源，专属条目优先' }}</p>
           </div>
-          <el-button type="danger" link @click="emit('removeRule', index)" class="!p-1">
-            <el-icon><Delete /></el-icon>
-          </el-button>
+          <el-scrollbar :key="dictionary" class="min-h-0 flex-1" view-class="p-2 flex flex-col gap-1.5">
+            <div v-for="rule in visibleRules" :key="rule.ceid" class="rule" :class="{ 'opacity-50': rule.enabled === false }">
+              <el-checkbox v-model="rule.enabled" size="small" :aria-label="'启用 CEID ' + rule.ceid" @change="emit('rulesChanged')" />
+              <el-color-picker v-model="rule.color" :clearable="false" size="small" :show-alpha="false" :disabled="rule.enabled === false"
+                :predefine="predefineColors" @change="emit('highlightChanged')" />
+              <span class="text-[11px] font-mono font-bold truncate max-w-20" :title="rule.ceid">{{ rule.ceid }}</span>
+              <span class="flex-1 text-xs text-fg-muted truncate" :title="rule.desc">{{ rule.desc }}</span>
+              <el-button type="primary" link :aria-label="'编辑 CEID ' + rule.ceid" @click="editEntry(rule)"><el-icon><Edit /></el-icon></el-button>
+              <el-button type="danger" link :aria-label="'删除 CEID ' + rule.ceid" @click="emit('removeRule', rule)"><el-icon><Delete /></el-icon></el-button>
+            </div>
+            <p v-if="!visibleRules.length" class="text-center text-xs text-fg-muted py-1">
+              {{ dictionary ? '暂无专属条目，沿用 Public' : '点击“导入”添加公共事件' }}
+            </p>
+          </el-scrollbar>
+        </template>
+        <template #sxfyAction>
+          <el-button size="small" type="primary" plain @click="emit('openSxFyAdd')">添加</el-button>
+        </template>
+        <template #sxfy>
+          <el-scrollbar view-class="p-2 flex flex-col gap-1.5">
+            <div v-for="(rule, index) in sxfyList" :key="rule.id" class="rule" :class="{ 'opacity-50': rule.enabled === false }">
+              <el-checkbox v-model="rule.enabled" size="small" @change="emit('rulesChanged')" />
+              <el-color-picker v-model="rule.color" :clearable="false" size="small" @change="emit('highlightChanged')" :disabled="rule.enabled === false" :predefine="predefineColors" />
+              <div class="flex-1 min-w-0">
+                <div class="text-[11px] font-mono font-bold">S{{ rule.s }}F{{ rule.f }}</div>
+                <div class="text-[10px] text-fg-muted truncate" :title="rule.keyPos || '任意位置'">{{ rule.keyPos }} {{ rule.desc }}</div>
+              </div>
+              <el-button type="primary" link @click="emit('openSxFyEdit', rule)"><el-icon><Edit /></el-icon></el-button>
+              <el-button type="danger" link @click="emit('removeSxFyRule', index)"><el-icon><Delete /></el-icon></el-button>
+            </div>
+            <p v-if="!sxfyList.length" class="text-center text-xs text-fg-muted py-1">暂无 SxFy 规则</p>
+          </el-scrollbar>
+        </template>
+      </RuleSections>
+      <div class="p-2 border-t border-border flex-none flex flex-col gap-2 bg-fill-light">
+        <div class="flex gap-2">
+          <el-button class="flex-1 !ml-0" size="small" @click="emit('triggerJsonImport')">导入规则</el-button>
+          <el-button class="flex-1 !ml-0" size="small" :loading="exportLoading" :disabled="exportLoading" @click="emit('exportJsonConfig')">导出规则</el-button>
         </div>
-      </div>
-      <el-empty v-else description="暂无规则" :image-size="40" />
-    </div>
-
-    <div class="bg-fill-light border-b border-border p-2 font-medium text-sm flex justify-between items-center text-fg-regular flex-none">
-      <span>SxFy匹配规则</span>
-      <el-button size="small" type="primary" plain @click="emit('openSxFyAdd')">添加</el-button>
-    </div>
-    <div class="flex-1 overflow-auto p-2 custom-scrollbar min-h-0">
-      <div v-if="sxfyList.length > 0" class="flex flex-col gap-2">
-        <div v-for="(rule, index) in sxfyList" :key="rule.id" class="flex items-center gap-2 bg-fill-light p-1.5 rounded border border-border transition-opacity" :class="{ 'opacity-40': rule.enabled === false }">
-          <el-checkbox v-model="rule.enabled" size="small" @change="emit('rulesChanged')" style="margin-right: 0;" />
-          <el-color-picker v-model="rule.color" size="small" @change="emit('highlightChanged')" :disabled="rule.enabled === false" :predefine="predefineColors" />
-          <div class="flex-1 min-w-0 flex flex-col justify-center overflow-hidden">
-            <div class="text-[11px] font-mono font-bold text-fg-regular shrink-0">S{{ rule.s }}F{{ rule.f }}</div>
-            <div class="text-[9px] text-fg-muted truncate" :title="rule.keyPos ? `位置: ${rule.keyPos}` : '任意位置'">{{ rule.keyPos ? `[Pos: ${rule.keyPos}]` : '' }} {{ rule.desc }}</div>
-          </div>
-          <el-button type="primary" link @click="emit('openSxFyEdit', rule)" class="!p-1">
-            <el-icon><Edit /></el-icon>
-          </el-button>
-          <el-button type="danger" link @click="emit('removeSxFyRule', index)" class="!p-1">
-            <el-icon><Delete /></el-icon>
-          </el-button>
-        </div>
-      </div>
-      <el-empty v-else description="暂无SxFy规则" :image-size="40" />
-    </div>
-
-    <div class="p-2 border-t border-border flex-none flex flex-col gap-2 bg-fill-light">
-      <div class="flex gap-2">
-        <el-button class="flex-1 !ml-0" size="small" @click="emit('triggerJsonImport')">导入规则</el-button>
-        <el-button class="flex-1 !ml-0" size="small" :loading="exportLoading" :disabled="exportLoading" @click="emit('exportJsonConfig')">导出规则</el-button>
-      </div>
-      <div class="flex gap-2">
-        <el-button class="w-full" size="small" type="primary" @click="emit('rulesChanged')" :disabled="!hasLogContent">重新分析全记录</el-button>
+        <el-button size="small" type="primary" @click="emit('rulesChanged')" :disabled="!hasLogContent">重新分析全记录</el-button>
       </div>
     </div>
-  </div>
+  </el-scrollbar>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
+import { ElMessageBox } from 'element-plus'
 import { Delete, Edit } from '@element-plus/icons-vue'
 import type { CeidExtractor, RuleItem, SxFyRuleItem } from '../types'
+import RuleSections from './RuleSections.vue'
 
-defineProps<{
+const props = defineProps<{
   sources: CeidExtractor[]
   rulesList: RuleItem[]
   sxfyList: SxFyRuleItem[]
@@ -82,17 +87,45 @@ defineProps<{
   hasLogContent: boolean
   exportLoading: boolean
 }>()
+const dictionary = defineModel<string>('dictionary', { required: true })
+const visibleRules = computed(() => props.rulesList.filter(rule => (rule.dictionaryId ?? '') === dictionary.value))
+function sourceLabel(source: CeidExtractor) {
+  const sf = 'S' + source.s + 'F' + source.f
+  return (source.name === sf ? sf : source.name + ' · ' + sf) + ' ' + source.keyPos
+}
 
 const emit = defineEmits<{
   openCeidImport: []
   openCustomCeid: []
   openSxFyAdd: []
   openSxFyEdit: [rule: SxFyRuleItem]
-  removeRule: [index: number]
+  removeRule: [rule: RuleItem]
   removeSxFyRule: [index: number]
   triggerJsonImport: []
   exportJsonConfig: []
   rulesChanged: []
   highlightChanged: []
 }>()
+async function editEntry(rule: RuleItem) {
+  const result = await ElMessageBox.prompt('事件描述', '编辑 CEID ' + rule.ceid, {
+    inputValue: rule.desc, inputPattern: /\S/, inputErrorMessage: '请输入事件描述',
+    confirmButtonText: '保存', cancelButtonText: '取消'
+  }).catch(() => null)
+  if (!result || result.value.trim() === rule.desc) return
+  rule.desc = result.value.trim()
+  emit('rulesChanged')
+}
 </script>
+
+<style scoped>
+.rule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--el-border-color);
+  background: var(--el-fill-color-light);
+}
+.rule :is(.el-checkbox, .el-button) { margin: 0; }
+</style>

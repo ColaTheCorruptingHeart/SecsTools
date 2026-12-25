@@ -2,7 +2,7 @@ import type { CeidMatchMode, RuleItem, SxFyRuleItem, TimelineItem } from './type
 import type { SecsLogDialect as LogDialect } from '../secs-log/types'
 import type { CeidExtractor, CeidMatchRule } from './types'
 import { pairMessages } from './transactions'
-import { legacyExtractors, parsePath } from './rules'
+import { indexDictionaries, legacyExtractors, parsePath } from './rules'
 import {
   matchHeaderLine,
   matchStandaloneSfLine,
@@ -25,12 +25,7 @@ export function analyzeLogTimelineDetailed(
   customCeidRule?: CeidMatchRule,
   files?: import('./files').LogFileSource[]
 ): import('./types').LogTimelineAnalysisResult {
-  const ruleMap = new Map<string, string>()
-  rulesList.forEach(rule => {
-    if (rule.enabled !== false) {
-      ruleMap.set(rule.ceid, rule.desc)
-    }
-  })
+  const lookup = indexDictionaries(rulesList)
 
   const sxfyRuleMap = new Map<string, SxFyRuleItem[]>()
   sxfyList.forEach(rule => {
@@ -132,16 +127,23 @@ export function analyzeLogTimelineDetailed(
         const node = getNodeAtPath(parsed.roots, path)
         if (!node) continue
         const ceid = getNodeValueText(node).replace(/^['"]|['"]$/g, '').trim()
-        const desc = ruleMap.get(ceid)
-        if (!ceid || desc === undefined) continue
+        const entry = lookup(ceid, rule.id)
+        if (!ceid || !entry) continue
         const line = block.startLine + (node.sourceRange?.startLine ?? 1) - 1
         const source = { id: rule.id, path: rule.keyPos, line }
         const existing = seen.get(ceid)
         if (existing) {
           existing.sources?.push(source)
+          // 同报文同 CEID 仍合并。专属条目覆盖公共条目，同级按来源顺序取第一条。
+          if (!existing.dictionaryId && entry.dictionaryId) {
+            existing.dictionaryId = entry.dictionaryId
+            existing.desc = entry.desc
+            existing.line = line
+          }
           continue
         }
-        const item: TimelineItem = { messageId, time, sxFy: sfName, ceid, type: 'CEID', desc, line, sources: [source] }
+        const item: TimelineItem = { messageId, time, sxFy: sfName, ceid, type: 'CEID',
+          desc: entry.desc, dictionaryId: entry.dictionaryId, line, sources: [source] }
         timeline.push(item)
         seen.set(ceid, item)
       }

@@ -22,6 +22,8 @@ export interface RuleItem {
   desc: string
   color: string
   enabled?: boolean
+  /** CEID 字典作用域。缺省值兼容旧配置并表示 Public。 */
+  dictionaryId?: string
 }
 
 export interface SxFyRuleItem {
@@ -47,6 +49,7 @@ export interface TimelineItem {
   keyValue?: string
   keyPath?: string
   sources?: { id: string; line: number; path: string }[]
+  dictionaryId?: string
   ruleId?: string
   desc: string
   line: number

@@ -1,5 +1,5 @@
 import { getNodeAtPath, getNodeValueText, parseSmlTree, summarizeSmlDiagnostics, type SecsSmlNode } from '../secsSml'
-import { parsePath } from './rules'
+import { indexDictionaries, parsePath } from './rules'
 import type { LogTimelineWorkerRequest } from './types'
 
 export function inspectMessage({ logContent, rulesList, sxfyList, ceidExtractors }: LogTimelineWorkerRequest) {
@@ -16,6 +16,7 @@ export function inspectMessage({ logContent, rulesList, sxfyList, ceidExtractors
   }
   collect(parsed.roots, '', 0)
   const preview: { name: string, reason: string, line: number }[] = []
+  const lookup = indexDictionaries(rulesList)
   for (const rule of [...ceidExtractors, ...sxfyList]) {
     if (rule.enabled === false || sf !== 'S' + rule.s + 'F' + rule.f) continue
     const name = ('name' in rule ? rule.name : rule.desc || sf) + ' ' + (rule.keyPos || '')
@@ -33,8 +34,10 @@ export function inspectMessage({ logContent, rulesList, sxfyList, ceidExtractors
       continue
     }
     const value = getNodeValueText(node).replace(/^['"]|['"]$/g, '').trim()
-    const match = rulesList.find(r => r.ceid === value && r.enabled !== false)
-    const reason = 'name' in rule ? match && value ? '命中 ' + match.desc : '未命中启用的 CEID' : '提取成功'
+    const match = lookup(value, rule.id)
+    const reason = 'name' in rule ? match && value
+      ? '命中 ' + match.desc + ' · ' + (match.dictionaryId ? '专属字典' : 'Public')
+      : '未命中启用的 CEID' : '提取成功'
     preview.push({ name, reason: reason + ' · ' + value, line: node.sourceRange?.startLine ?? 1 })
   }
   return { rows, preview, usable, diagnostics: parsed.diagnostics }

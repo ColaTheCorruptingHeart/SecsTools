@@ -12,7 +12,7 @@
   >
     <WorkspaceLayout ref="workspace" @reveal="viewRef?.requestMeasure()">
       <template #files>
-        <div class="h-full overflow-auto text-xs">
+        <el-scrollbar class="text-xs">
           <h3 class="px-3 py-2 text-fg-muted border-b border-border">按文件名合并 · {{ files.length }} 个文件</h3>
           <p v-if="!files.length" class="p-3 text-fg-muted">尚未加载日志</p>
           <button v-for="(file, i) in files" :key="i" class="file-entry" :aria-current="currentFile === file"
@@ -20,7 +20,7 @@
             <strong class="block truncate" :title="file.name">{{ i + 1 }}. {{ file.name }}</strong>
             选择顺序 {{ file.order }} · {{ file.endLine < file.startLine ? '空文件' : '合并行 ' + file.startLine + '–' + file.endLine }}
           </button>
-        </div>
+        </el-scrollbar>
       </template>
       <template #bottom="{ dock }">
         <AnalysisDock v-model:expanded="dock.expanded" v-model:maximized="dock.maximized"
@@ -45,13 +45,14 @@
       </template>
       <template #rules>
         <RulesPanel
+          v-model:dictionary="dictionary"
           :sources="ceidExtractors"
           :rules-list="rulesList"
           :sxfy-list="sxfyList"
           :predefine-colors="predefineColors"
           :has-log-content="Boolean(logContent)"
           :export-loading="ruleExportHashing"
-          @openCeidImport="importDialogVisible = true"
+          @openCeidImport="importText = ''; importDialogVisible = true"
           @openCustomCeid="customCeidDialogVisible = true"
           @openSxFyAdd="openSxFyDialog()"
           @openSxFyEdit="openSxFyDialog($event)"
@@ -206,6 +207,7 @@
 
     <CeidImportDialog
       v-model="importDialogVisible"
+      :dictionary-name="ceidExtractors.find(source => source.id === dictionary)?.name ?? 'Public'"
       :import-text="importText"
       @update:importText="importText = $event"
       @confirm="confirmImport"
@@ -219,7 +221,7 @@
       @save="saveSxFyRule"
     />
 
-    <CustomCeidDialog v-model="customCeidDialogVisible" :sources="ceidExtractors" @save="saveSources" />
+    <CustomCeidDialog v-model="customCeidDialogVisible" :sources="ceidExtractors" :rules="rulesList" @save="saveSources" />
 
     <ExportFileNameDialog
       v-model="rangeExportDialogVisible"
@@ -278,10 +280,11 @@ import { EditorView, lineNumbers, Decoration } from '@codemirror/view'
 import { Compartment, EditorState, Range, Text } from '@codemirror/state'
 import JSZip from 'jszip'
 import { emptyFilters, filterEvents } from './log-timeline/filters'
-import { legacyExtractors, parsePath, readRuleConfig } from './log-timeline/rules'
+import { indexDictionaries, legacyExtractors, parsePath, readRuleConfig } from './log-timeline/rules'
 import { LOG_TIMELINE_LIMITS } from './log-timeline/config'
 import { buildCommandFileBaseName, buildExportedMatchedBlocks, buildUniqueFileName } from './log-timeline/exporters'
 import { readAndMergeLogFiles, sourceAt, type LogFileSource } from './log-timeline/files'
+import { fileBoundaries } from './log-timeline/fileBoundaries'
 import type { TimelineParseDiagnostic } from './log-timeline/types'
 import { splitLogLines } from './log-timeline/parser'
 import { buildRangeMarkerTimeline } from './log-timeline/rangeMarkers'
@@ -335,6 +338,7 @@ const ceidExtractors = ref(legacyExtractors())
 const customCeidDialogVisible = ref(false)
 
 const rulesList = ref<RuleItem[]>([])
+const dictionary = ref('')
 const sxfyList = ref<SxFyRuleItem[]>([
   { id: 'default-s2f41', s: 2, f: 41, keyPos: '[0][0]', color: '#f97316', enabled: true, desc: 'RCMD' },
   { id: 'default-s7f20', s: 7, f: 20, keyPos: '', color: '#8b5cf6', enabled: true, desc: 'RecipeList' }
@@ -482,9 +486,7 @@ const createParseWorkerRequest = (currentLogContent: string): LogTimelineWorkerR
   }
 }
 
-const ceidColorMap = computed(() => {
-  return new Map(rulesList.value.map(rule => [rule.ceid, rule.color]))
-})
+const lookupCeid = computed(() => indexDictionaries(rulesList.value))
 
 const sxfyColorMaps = computed(() => {
   const byRuleId = new Map<string, string>()
@@ -498,7 +500,7 @@ const sxfyColorMaps = computed(() => {
   return { byRuleId, bySignature }
 })
 
-const getMarkerColor = (id: string, type: TimelineItem['type'] = 'CEID', ruleId?: string) => {
+const getMarkerColor = ({ type, ruleId, sxFy, ceid, dictionaryId }: TimelineItem) => {
   if (type === 'RangeMarker') {
     return 'var(--el-text-color-secondary)'
   }
@@ -509,15 +511,9 @@ const getMarkerColor = (id: string, type: TimelineItem['type'] = 'CEID', ruleId?
       if (color) return color
     }
 
-    const signature = id.match(/S\d+F\d+/)?.[0]
-    if (signature) {
-      const color = sxfyColorMaps.value.bySignature.get(signature)
-      if (color) return color
-    }
-
-    return '#10b981'
+    return sxfyColorMaps.value.bySignature.get(sxFy) || '#10b981'
   }
-  return ceidColorMap.value.get(id) ?? '#3b82f6'
+  return lookupCeid.value(ceid, dictionaryId)?.color || '#3b82f6'
 }
 
 const filters = ref(emptyFilters())
@@ -1356,15 +1352,16 @@ const getRandomDistinctColor = () => {
 }
 
 const parseImportText = (text: string) => {
-  const newRules: RuleItem[] = []
+  const newRules = new Map<string, RuleItem>()
   text.split('\n').forEach(line => {
-    const parts = line.split('=')
-    if (parts.length === 2 && parts[0] && parts[1] && parts[0].trim() !== '') {
-      const ceid = parts[0].trim()
-      const desc = parts[1].trim()
-      const existing = newRules.find(r => r.ceid === ceid)
+    const split = line.indexOf('=')
+    const ceid = line.slice(0, split).trim()
+    const desc = line.slice(split + 1).trim()
+    if (split > 0 && ceid && desc) {
+      const existing = newRules.get(ceid)
       if (!existing) {
-        newRules.push({
+        newRules.set(ceid, {
+          dictionaryId: dictionary.value || undefined,
           ceid,
           desc,
           color: getRandomDistinctColor(),
@@ -1380,9 +1377,12 @@ const parseImportText = (text: string) => {
 
 const confirmImport = () => {
   const newRules = parseImportText(importText.value)
+  if (!newRules.size) return ElMessage.warning('请按每行 CEID=描述 的格式输入事件')
+  const current = new Map(rulesList.value.filter(rule => (rule.dictionaryId ?? '') === dictionary.value)
+    .map(rule => [rule.ceid, rule]))
   let added = 0
   newRules.forEach(nr => {
-    const existing = rulesList.value.find(r => r.ceid === nr.ceid)
+    const existing = current.get(nr.ceid)
     if (!existing) {
       rulesList.value.push(nr)
       added++
@@ -1394,18 +1394,14 @@ const confirmImport = () => {
   importDialogVisible.value = false
   importText.value = ''
 
-  if (logContent.value) {
+  if (added && logContent.value) {
     applyRulesAndParse()
   }
 }
 
-const removeRule = (index: number) => {
-  rulesList.value.splice(index, 1)
-  if (logContent.value) {
-      applyRulesAndParse()
-  } else {
-      updateHighlights()
-  }
+const removeRule = (rule: RuleItem) => {
+  rulesList.value = rulesList.value.filter(item => item !== rule)
+  applyRulesAndParse()
 }
 
 const sxfyDialogVisible = ref(false)
@@ -1560,8 +1556,10 @@ const exportMarkedRangeLogs = async () => {
   }
 }
 
-const saveSources = (sources: CeidExtractor[]) => {
+const saveSources = (sources: CeidExtractor[], rules: RuleItem[]) => {
   ceidExtractors.value = sources
+  rulesList.value = rules
+  if (!sources.some(source => source.id === dictionary.value)) dictionary.value = ''
   applyRulesAndParse()
 }
 
@@ -1774,7 +1772,7 @@ const getHighlightExtension = (timeline: typeof timelineData.value, doc: Text) =
   timeline.forEach(item => {
     if (item.line <= doc.lines) {
       const lineData = doc.line(item.line)
-      const color = getMarkerColor(item.ceid, item.type, item.ruleId)
+      const color = getMarkerColor(item)
 
       const LineHighlight = Decoration.line({
         attributes: { style: `background-color: ${color}25 !important` } // 25 is hex for slight transparency
@@ -1796,6 +1794,7 @@ const extensions = [
   baseTheme,
   lineNumbers(),
   EditorState.readOnly.of(true),
+  EditorView.decorations.compute(['doc'], state => fileBoundaries(state.doc, files.value)),
   highlightCompartment.of(EditorView.decorations.of(Decoration.none)),
   hoverBlockCompartment.of(EditorView.decorations.of(Decoration.none)),
   rangeMarkCompartment.of(EditorView.decorations.of(Decoration.none)),
@@ -2042,6 +2041,7 @@ const onJsonFileSelected = async (e: Event) => {
     filters.value = emptyFilters()
     selectedTimelineItemKeys.value = []
     ceidExtractors.value = data.ceidExtractors
+    dictionary.value = ''
     rulesList.value = data.ceidRules
     sxfyList.value = data.sxfyRules
     ElMessage.success('配置导入成功')
@@ -2058,7 +2058,7 @@ const exportJsonConfig = async () => {
   }
 
   const data = {
-    schemaVersion: 2,
+    schemaVersion: rulesList.value.some(rule => rule.dictionaryId) ? 3 : 2,
     ceidExtractors: ceidExtractors.value,
     ceidRules: rulesList.value,
     sxfyRules: sxfyList.value
@@ -2123,6 +2123,7 @@ const clearAllData = () => {
   }).then(() => {
     parseRequestVersion += 1
     ceidExtractors.value = legacyExtractors()
+    dictionary.value = ''
     rulesList.value = []
     sxfyList.value = [
       { id: 'default-s2f41', s: 2, f: 41, keyPos: '[0][0]', color: '#f97316', enabled: true, desc: 'RCMD' },
@@ -2228,6 +2229,33 @@ const flashMessageBlockByLine = (lineNumber: number) => {
 .file-entry:disabled { opacity: .6; cursor: default; }
 :deep(.log-match) { background: #fde68a; color: #422006; border-radius: 2px; }
 :deep(.log-match-current) { background: #fdba74; outline: 2px solid #ea580c; }
+:deep(.cm-file-boundary) { position: relative; }
+:deep(.cm-file-boundary::before) {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--el-color-danger);
+  pointer-events: none;
+}
+:deep(.cm-file-boundary::after) {
+  content: attr(data-boundary);
+  display: inline-block;
+  vertical-align: middle;
+  padding: 0 6px;
+  margin-left: 16px;
+  color: var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
+  font-size: 11px;
+  line-height: 14px;
+  border-radius: 3px;
+  max-width: min(50%, 46ch);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: none;
+  pointer-events: none;
+}
 .custom-textarea :deep(.el-textarea__inner) {
   padding: 0.5rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;

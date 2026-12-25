@@ -1,15 +1,17 @@
 <template>
-  <div class="flex flex-col h-full min-h-0">
+  <el-scrollbar view-class="flex flex-col h-full min-h-0">
     <div v-if="preview" class="flex flex-wrap gap-2 items-center p-2">
       <label><input type="checkbox" v-model="sampleMode" /> 使用自填样本</label>
       <span>只验证当前启用的规则</span>
     </div>
-    <textarea v-if="sampleMode && preview" v-model="sample" aria-label="验证样本" placeholder="粘贴含 SxFy 的单条报文"
-      class="mx-2 p-1 border border-border font-mono min-h-12 bg-surface" />
+    <el-scrollbar v-if="sampleMode && preview" max-height="90px" class="mx-2 !h-auto shrink-0">
+      <el-input v-model="sample" type="textarea" :autosize="{ minRows: 2 }" resize="none" aria-label="验证样本"
+        placeholder="粘贴含 SxFy 的单条报文" class="font-mono" />
+    </el-scrollbar>
     <p v-if="error || !data" class="p-2">{{ error || '正在解析…' }}</p>
     <template v-else>
       <p v-if="!data.usable" class="p-2 text-danger">解析失败 · {{ data.diagnostics[0]?.message || '无可用节点' }}</p>
-      <div v-if="preview" class="overflow-auto">
+      <div v-if="preview">
         <p v-if="!data.preview.length" class="p-2 text-fg-muted">未命中已启用的报文类型</p>
         <button v-for="(row, i) in data.preview" :key="i" :disabled="sampleMode" @click="jump(row.line)">
           L{{ absolute(row.line) }} · {{ row.name }} · {{ row.reason }}
@@ -25,7 +27,7 @@
         </VirtualRows>
       </div>
     </template>
-  </div>
+  </el-scrollbar>
 </template>
 
 <script setup lang="ts">
@@ -45,7 +47,9 @@ const error = ref('')
 const usingSample = computed(() => props.preview && sampleMode.value)
 function absolute(line: number) { return usingSample.value ? line : (props.block?.startLine ?? 1) + line - 1 }
 function jump(line: number) { emit('jump', absolute(line)) }
-watch([() => props.doc, () => props.block, () => props.events, usingSample, sample], (_, __, cleanup) => {
+// 自填样本在没有打开日志时也需要随字典更新。
+const sampleRules = computed(() => usingSample.value ? props.request('') : undefined)
+watch([() => props.doc, () => props.block, () => props.events, sampleRules, sample], (_, __, cleanup) => {
   data.value = undefined
   error.value = ''
   const { doc, block } = props
@@ -70,7 +74,7 @@ watch([() => props.doc, () => props.block, () => props.events, usingSample, samp
       error.value = '解析失败'
       worker?.terminate()
     }
-    worker.postMessage(props.request(text))
+    worker.postMessage(sampleRules.value ? { ...sampleRules.value, logContent: text } : props.request(text))
   }, 150)
   cleanup(() => { window.clearTimeout(timer); worker?.terminate() })
 }, { immediate: true })

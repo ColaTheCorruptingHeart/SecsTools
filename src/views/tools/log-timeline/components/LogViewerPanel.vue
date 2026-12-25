@@ -39,7 +39,7 @@
           v-for="(item, index) in markerItems"
           :key="'mark-' + index"
           class="absolute right-0.5 z-20 h-0.75 w-2.5 rounded-[1px] opacity-40 transition-all group-hover:opacity-60 hover:scale-110"
-          :style="{ top: getScrollMarkerTop(item.line), backgroundColor: getMarkerColor(item.ceid, item.type, item.ruleId) }"
+          :style="{ top: getScrollMarkerTop(item.line), backgroundColor: getMarkerColor(item) }"
         ></div>
       </div>
 
@@ -63,7 +63,7 @@ const props = defineProps<{
   bottomOffset: number
   hasView: boolean
   performanceHint: string
-  getMarkerColor: (id: string, type?: TimelineItem['type'], ruleId?: string) => string
+  getMarkerColor: (item: TimelineItem) => string
   getScrollMarkerTop: (line: number) => string
 }>()
 

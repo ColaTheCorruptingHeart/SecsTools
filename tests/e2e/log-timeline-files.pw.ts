@@ -1,19 +1,32 @@
 import { test, expect } from '@playwright/test'
 
-test('traces sorted files to their original lines and toggles compact events', async ({ page }) => {
+test('traces sorted files to their original lines and toggles compact events', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/tools/log-timeline-analyzer')
-  await page.locator('input[accept=".log,.txt"]').setInputFiles(['b', 'a'].map(name => ({
-    name: name + '.log', mimeType: 'text/plain', buffer: Buffer.from('10:00:00 SEND S7F20\n<L>')
+  await page.locator('input[accept=".log,.txt"]').setInputFiles(['b', 'a', 'ab'].map(name => ({
+    name: name + '.log', mimeType: 'text/plain', buffer: Buffer.from(name === 'ab' ? '' : '10:00:00 SEND S7F20\n<L>')
   })))
   const bar = page.getByTestId('status-bar')
   await expect(bar).toContainText('2 事件 · 2 条命中报文')
+  const divider = page.locator('.cm-file-boundary')
+  await expect(divider).toHaveAttribute('data-boundary', '文件分界 · a.log → b.log')
+  await expect(divider).toHaveText('10:00:00 SEND S7F20')
+  expect((await divider.boundingBox())!.height).toBe((await page.locator('.cm-line').first().boundingBox())!.height)
+  await expect(page.locator('.cm-line')).toHaveCount(4)
+  await page.getByRole('button', { name: '查找' }).click()
+  await page.getByRole('searchbox').fill('文件分界')
+  await expect(page.getByTestId('search-count')).toHaveText('0 / 0')
+  await page.getByRole('searchbox').press('Escape')
   await page.getByRole('tab', { name: '文件' }).click()
   await page.getByRole('button', { name: /b.log.*选择顺序 1/ }).click()
   await expect(bar).toContainText('b.log · 原行 1 · 合并行 3')
+  await page.screenshot({ path: info.outputPath('files.png') })
   await page.getByRole('button', { name: '紧凑模式' }).click()
   await page.getByTestId('timeline-item').first().click()
   await expect(bar).toContainText('a.log · 原行 1 · 合并行 1')
   await page.getByRole('button', { name: '标准模式' }).click()
   await expect(page.getByTestId('timeline-item').first()).toHaveAttribute('aria-selected', 'true')
+  await page.locator('input[accept=".log,.txt"]').setInputFiles('docs/log-timeline/mixed-events.txt')
+  await expect(bar).toContainText('1 文件')
+  await expect(divider).toHaveCount(0)
 })

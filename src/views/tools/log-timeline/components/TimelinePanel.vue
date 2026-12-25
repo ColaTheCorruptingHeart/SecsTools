@@ -15,88 +15,89 @@
       <TimelineFilters v-model="filters" :events="events" :names="sourceNames" />
     </div>
 
-    <div
-      ref="timelineViewportRef"
-      class="timeline-viewport flex-1 overflow-auto py-4 pl-4 pr-1 custom-scrollbar"
-      tabindex="0"
-      role="listbox"
-      aria-label="SECS 日志时间线"
-      @scroll="handleViewportScroll"
-      @keydown="handleTimelineKeydown"
-      @contextmenu.prevent="openTimelineContextMenu(null, $event)"
-    >
-      <div v-if="items.length" :style="{ height: totalListHeight + 'px', position: 'relative' }">
-        <div
-          v-for="virtualItem in visibleItems"
-          :key="getItemKey(virtualItem.item)"
-          class="absolute left-0 right-0"
-          :style="{ top: virtualItem.top + 'px', height: itemHeight + 'px' }"
-        >
+    <el-scrollbar ref="timelineScroll" class="flex-1 min-h-0" @scroll="handleViewportScroll" view-class="min-h-full">
+      <div
+        ref="timelineList"
+        class="timeline-viewport py-4 pl-4 pr-2"
+        tabindex="0"
+        role="listbox"
+        aria-label="SECS 日志时间线"
+        @keydown="handleTimelineKeydown"
+        @contextmenu.prevent="openTimelineContextMenu(null, $event)"
+      >
+        <div v-if="items.length" :style="{ height: totalListHeight + 'px', position: 'relative' }">
           <div
-            data-testid="timeline-item"
-            :data-range-markers="virtualItem.item.rangeMarkers?.join(',') || undefined"
-            :data-timeline-item-type="virtualItem.item.type || 'CEID'"
-            :aria-selected="getItemKey(virtualItem.item) === currentItemKey"
-            role="option"
-            class="h-17 cursor-pointer border-l-[3px] p-2 rounded-r transition-colors group flex flex-col gap-1 hover:bg-fill-light"
-            :class="{
-              'is-compact': compact,
-              'timeline-item--current': getItemKey(virtualItem.item) === currentItemKey,
-              'timeline-item--flashing': getItemKey(virtualItem.item) === flashingItemKey,
-              'timeline-item--range-start': hasRangeMarker(virtualItem.item, 'start'),
-              'timeline-item--range-end': hasRangeMarker(virtualItem.item, 'end'),
-              'timeline-item--range-marker': isRangeMarker(virtualItem.item)
-            }"
-            :style="{ borderLeftColor: getItemMarkerColor(virtualItem.item) }"
-            @click="handleItemClick(virtualItem.item)"
-            @dblclick="emit('flashMessageBlock', virtualItem.item.line)"
-            @contextmenu.prevent.stop="openTimelineContextMenu(virtualItem.item, $event)"
+            v-for="virtualItem in visibleItems"
+            :key="getItemKey(virtualItem.item)"
+            class="absolute left-0 right-0"
+            :style="{ top: virtualItem.top + 'px', height: itemHeight + 'px' }"
           >
-            <div class="flex justify-between items-center gap-2">
-              <div class="flex items-center gap-1.5 min-w-0 font-mono tracking-tight shrink-0">
-                <span
-                  data-testid="timeline-item-sequence"
-                  class="text-[10px] text-fg-muted tabular-nums"
-                  :title="`序号 ${virtualItem.sequence}`"
-                >#{{ virtualItem.sequence }}</span>
-                <span class="text-[11px] text-fg-regular tabular-nums">{{ virtualItem.item.time }}</span>
+            <div
+              data-testid="timeline-item"
+              :data-range-markers="virtualItem.item.rangeMarkers?.join(',') || undefined"
+              :data-timeline-item-type="virtualItem.item.type || 'CEID'"
+              :aria-selected="getItemKey(virtualItem.item) === currentItemKey"
+              role="option"
+              class="h-17 cursor-pointer border-l-[3px] p-2 rounded-r transition-colors group flex flex-col gap-1 hover:bg-fill-light"
+              :class="{
+                'is-compact': compact,
+                'timeline-item--current': getItemKey(virtualItem.item) === currentItemKey,
+                'timeline-item--flashing': getItemKey(virtualItem.item) === flashingItemKey,
+                'timeline-item--range-start': hasRangeMarker(virtualItem.item, 'start'),
+                'timeline-item--range-end': hasRangeMarker(virtualItem.item, 'end'),
+                'timeline-item--range-marker': isRangeMarker(virtualItem.item)
+              }"
+              :style="{ borderLeftColor: getItemMarkerColor(virtualItem.item) }"
+              @click="handleItemClick(virtualItem.item)"
+              @dblclick="emit('flashMessageBlock', virtualItem.item.line)"
+              @contextmenu.prevent.stop="openTimelineContextMenu(virtualItem.item, $event)"
+            >
+              <div class="flex justify-between items-center gap-2">
+                <div class="flex items-center gap-1.5 min-w-0 font-mono tracking-tight shrink-0">
+                  <span
+                    data-testid="timeline-item-sequence"
+                    class="text-[10px] text-fg-muted tabular-nums"
+                    :title="`序号 ${virtualItem.sequence}`"
+                  >#{{ virtualItem.sequence }}</span>
+                  <span class="text-[11px] text-fg-regular tabular-nums">{{ virtualItem.item.time }}</span>
+                </div>
+                <div class="flex items-center gap-2 min-w-0">
+                  <span
+                    v-for="marker in virtualItem.item.rangeMarkers"
+                    :key="marker"
+                    class="timeline-range-badge"
+                    :class="`timeline-range-badge--${marker}`"
+                  >{{ marker === 'start' ? '起点' : '终点' }}</span>
+                  <span
+                    v-if="!isRangeMarker(virtualItem.item)"
+                    class="text-[10px] px-1.5 py-0.5 rounded font-mono truncate border"
+                    :style="{
+                      color: getMarkerColor(virtualItem.item),
+                      backgroundColor: getMarkerColor(virtualItem.item) + '20',
+                      borderColor: getMarkerColor(virtualItem.item) + '40'
+                    }"
+                  >{{ virtualItem.item.sxFy }}{{ virtualItem.item.ceid ? ' · CEID ' + virtualItem.item.ceid : '' }}</span>
+                  <el-checkbox
+                    v-if="!isRangeMarker(virtualItem.item)"
+                    :model-value="selectedItemKeySet.has(getItemKey(virtualItem.item))"
+                    @click.stop="handleItemCheckboxClick(virtualItem.item, $event)"
+                    @change="handleItemCheckedChange(virtualItem.item, Boolean($event))"
+                  />
+                </div>
               </div>
-              <div class="flex items-center gap-2 min-w-0">
-                <span
-                  v-for="marker in virtualItem.item.rangeMarkers"
-                  :key="marker"
-                  class="timeline-range-badge"
-                  :class="`timeline-range-badge--${marker}`"
-                >{{ marker === 'start' ? '起点' : '终点' }}</span>
-                <span
-                  v-if="!isRangeMarker(virtualItem.item)"
-                  class="text-[10px] px-1.5 py-0.5 rounded font-mono truncate border"
-                  :style="{
-                    color: getMarkerColor(virtualItem.item.ceid, virtualItem.item.type, virtualItem.item.ruleId),
-                    backgroundColor: getMarkerColor(virtualItem.item.ceid, virtualItem.item.type, virtualItem.item.ruleId) + '20',
-                    borderColor: getMarkerColor(virtualItem.item.ceid, virtualItem.item.type, virtualItem.item.ruleId) + '40'
-                  }"
-                >{{ virtualItem.item.sxFy }}{{ virtualItem.item.ceid ? ' · CEID ' + virtualItem.item.ceid : '' }}</span>
-                <el-checkbox
-                  v-if="!isRangeMarker(virtualItem.item)"
-                  :model-value="selectedItemKeySet.has(getItemKey(virtualItem.item))"
-                  @click.stop="handleItemCheckboxClick(virtualItem.item, $event)"
-                  @change="handleItemCheckedChange(virtualItem.item, Boolean($event))"
-                />
+              <div :title="describeSources(virtualItem.item)"
+                class="timeline-item-desc text-sm font-medium text-fg-regular group-hover:opacity-80 leading-tight">
+                {{ virtualItem.item.desc }}
+                <span v-if="isRangeMarker(virtualItem.item) && virtualItem.item.sxFy" class="ml-1 font-mono text-xs text-fg-muted">
+                  {{ virtualItem.item.sxFy }}
+                </span>
               </div>
-            </div>
-            <div :title="describeSources(virtualItem.item)"
-              class="timeline-item-desc text-sm font-medium text-fg-regular group-hover:opacity-80 leading-tight">
-              {{ virtualItem.item.desc }}
-              <span v-if="isRangeMarker(virtualItem.item) && virtualItem.item.sxFy" class="ml-1 font-mono text-xs text-fg-muted">
-                {{ virtualItem.item.sxFy }}
-              </span>
             </div>
           </div>
         </div>
+        <el-empty v-else :description="events.length ? '当前筛选无结果，请重置筛选或检查搜索范围' : '暂无符合规则的数据'" :image-size="60" />
       </div>
-      <el-empty v-else :description="events.length ? '当前筛选无结果，请重置筛选或检查搜索范围' : '暂无符合规则的数据'" :image-size="60" />
-    </div>
+    </el-scrollbar>
 
     <div class="p-2 border-t border-border flex-none flex flex-col gap-2 bg-fill-light">
       <div class="flex items-center justify-between text-xs text-fg-muted">
@@ -151,6 +152,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import type { ScrollbarInstance } from 'element-plus'
 import { DArrowRight, CircleCheck, CircleClose, Connection, Download, PriceTag } from '@element-plus/icons-vue'
 import { emptyFilters, labels, type Filters } from '../filters'
 import TimelineFilters from './TimelineFilters.vue'
@@ -171,7 +173,7 @@ const props = defineProps<{
   exportSelectedOnly: boolean
   canExport: boolean
   exportLoading: boolean
-  getMarkerColor: (id: string, type?: TimelineItem['type'], ruleId?: string) => string
+  getMarkerColor: (item: TimelineItem) => string
   getItemKey: (item: TimelineItem) => string
 }>()
 
@@ -214,10 +216,12 @@ function describeSources(item: TimelineItem) {
 const getItemMarkerColor = (item: TimelineItem) => {
   if (hasRangeMarker(item, 'start')) return '#10b981'
   if (hasRangeMarker(item, 'end')) return '#ef4444'
-  return props.getMarkerColor(item.ceid, item.type, item.ruleId)
+  return props.getMarkerColor(item)
 }
 
-const timelineViewportRef = ref<HTMLDivElement | null>(null)
+const timelineScroll = ref<ScrollbarInstance>()
+const timelineList = ref<HTMLDivElement>()
+const timelineViewportRef = computed(() => timelineScroll.value?.wrapRef)
 const viewportHeight = ref(0)
 const scrollTop = ref(0)
 const currentItemKey = ref('')
@@ -388,7 +392,7 @@ const selectItemAtIndex = (itemIndex: number) => {
 
 const handleItemClick = (item: TimelineItem) => {
   currentItemKey.value = props.getItemKey(item)
-  timelineViewportRef.value?.focus({ preventScroll: true })
+  timelineList.value?.focus({ preventScroll: true })
   emit('jump', item.line)
 }
 

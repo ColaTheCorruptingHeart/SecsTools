@@ -22,7 +22,7 @@ it('migrates without activating dormant sources and round trips v2', () => {
   expect(v2.ceidExtractors.map(row => row.enabled)).toEqual([true, false, false])
   expect(readRuleConfig(JSON.parse(JSON.stringify(v2)))).toEqual(v2)
   expect(readRuleConfig({ ...v2, ceidExtractors: [] }).ceidExtractors).toEqual([])
-  expect(() => readRuleConfig({ ...v2, schemaVersion: 3 })).toThrow()
+  expect(() => readRuleConfig({ ...v2, schemaVersion: 4 })).toThrow()
   expect(() => readRuleConfig({ ...v2, ceidExtractors: [{ ...v2.ceidExtractors[0], keyPos: 'x[1]' }] })).toThrow()
   const rules = v2.ceidExtractors.map(row => ({ ...row, enabled: true }))
   const result = analyzeLogTimelineDetailed(log, v2.ceidRules, v2.sxfyRules, rules)

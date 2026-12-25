@@ -32,13 +32,13 @@
         </template>
       </el-select-v2>
     </div>
-    <div v-if="tags.length" class="col-span-2 flex gap-1 flex-wrap max-h-14 overflow-auto">
+    <el-scrollbar v-if="tags.length" max-height="56px" class="col-span-2" view-class="flex gap-1 flex-wrap">
       <el-tag v-for="tag in tags" :key="tag.field + tag.value" size="small" closable
         :type="model[tag.field].exclude ? 'danger' : 'primary'"
         @close="remove(tag.field, tag.value)">
         <span class="inline-block max-w-40 truncate align-middle" :title="tag.label">{{ model[tag.field].exclude ? '排除 ' : '' }}{{ tag.label }}</span>
       </el-tag>
-    </div>
+    </el-scrollbar>
   </div>
 </template>
 

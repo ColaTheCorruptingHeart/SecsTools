@@ -57,7 +57,7 @@ test('supports bulk filters, source selection and validated custom paths', async
   await expect(events).toContainText('LotEnd')
   await page.getByRole('button', { name: '管理来源' }).click()
   const dialog = page.getByRole('dialog', { name: '管理 CEID 来源' })
-  await dialog.getByText('复制').first().click()
+  await dialog.getByRole('button', { name: '复制', exact: true }).first().click()
   await dialog.getByPlaceholder('[0][1]').last().fill('x[1]')
   await dialog.getByText('应用来源').click()
   await expect(page.getByText(/完整路径/)).toBeVisible()

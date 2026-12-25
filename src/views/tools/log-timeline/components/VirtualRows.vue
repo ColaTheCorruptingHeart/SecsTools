@@ -1,17 +1,19 @@
 <template>
-  <div ref="viewport" class="h-full overflow-auto" @scroll="measure">
+  <el-scrollbar ref="scrollbar" @scroll="measure">
     <div class="relative overflow-hidden" :style="{ height: track + 'px' }">
       <div v-for="i in indices" :key="i" class="absolute inset-x-0" :style="{ top: i * height - offset + 'px', height: height + 'px' }">
         <slot :index="i" :row="rowAt(i)" />
       </div>
     </div>
-  </div>
+  </el-scrollbar>
 </template>
 
 <script setup lang="ts" generic="T">
 import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import type { ScrollbarInstance } from 'element-plus'
 const props = defineProps<{ count: number, height: number, current?: number, rowAt: (index: number) => T }>()
-const viewport = ref<HTMLDivElement>()
+const scrollbar = ref<ScrollbarInstance>()
+const viewport = computed(() => scrollbar.value?.wrapRef)
 const top = ref(0)
 const size = ref(0)
 // 每行可能命中多次。限制物理滚动高度，避免浏览器截断超长结果集。

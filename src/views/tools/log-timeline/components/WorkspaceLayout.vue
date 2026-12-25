@@ -24,7 +24,7 @@
             </button>
           </div>
           <div v-for="tab in tabs" v-show="selected === tab.id" :id="'panel-' + tab.id" :key="tab.id"
-            role="tabpanel" :aria-labelledby="'tab-' + tab.id" class="min-h-0 flex-1 overflow-auto">
+            role="tabpanel" :aria-labelledby="'tab-' + tab.id" class="min-h-0 flex-1 overflow-hidden">
             <slot :name="tab.id" />
           </div>
         </div>
@@ -62,9 +62,9 @@
 
       <aside v-show="logVisible || rightVisible" class="side order-3" aria-label="时间线面板"
         :style="{ width: sizes.right + 'px' }">
-        <div v-show="rightVisible" class="h-full overflow-auto">
+        <el-scrollbar v-show="rightVisible" view-class="h-full">
           <slot name="timeline" :collapse="() => collapse('right')" />
-        </div>
+        </el-scrollbar>
         <div v-if="!rightVisible" class="rail">
           <button type="button" aria-label="展开时间线" title="展开时间线" @click="show('right')">
             <el-icon><Timer /></el-icon><span>时间线</span>
