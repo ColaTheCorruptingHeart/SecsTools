@@ -1,14 +1,17 @@
 <template>
   <section class="dock flex flex-col min-w-0 text-xs bg-surface border border-border rounded-lg overflow-hidden"
-    :class="{ expanded: tab, maximized }" aria-label="分析面板">
-    <div class="flex items-center bg-fill-light border-b border-border">
+    :class="{ 'h-full': expanded }" aria-label="分析面板">
+    <div class="flex items-center shrink-0 bg-fill-light" :class="{ 'border-b border-border': expanded }">
       <div class="flex flex-wrap flex-1">
         <button v-for="label in tabs" :key="label" :aria-pressed="tab === label" @click="select(label)">{{ label }}</button>
       </div>
-      <button v-if="tab" :aria-label="maximized ? '还原面板' : '最大化面板'" @click="maximized = !maximized">
+      <button v-if="expanded" :aria-label="maximized ? '还原面板' : '最大化面板'"
+        :title="maximized ? '还原面板' : '最大化面板'" @click="maximized = !maximized">
         <el-icon><FullScreen /></el-icon>
       </button>
-      <button v-if="tab" aria-label="收起分析面板" @click="select(tab)">×</button>
+      <button type="button" :aria-expanded="expanded" :aria-label="toggleLabel" :title="toggleLabel" @click="toggle">
+        <el-icon class="dock-arrow"><DArrowRight /></el-icon>
+      </button>
     </div>
     <div v-show="tab === '场景与区间'" class="min-h-0 overflow-auto flex-1">
       <slot name="bookmarks" :jump="jump" />
@@ -72,9 +75,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Text } from '@codemirror/state'
-import { FullScreen } from '@element-plus/icons-vue'
+import { DArrowRight, FullScreen } from '@element-plus/icons-vue'
 import type { LogSearch } from '../useLogSearch'
 import TimelineStatistics from './TimelineStatistics.vue'
 import MessageInspector from './MessageInspector.vue'
@@ -100,8 +103,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ jump: [line: number, column?: number], reveal: [] }>()
 const tabs = ['搜索结果', '报文详情', '诊断', 'SML 树', '规则预览', '场景与区间', '统计']
-const tab = ref('')
-const maximized = ref(false)
+const expanded = defineModel<boolean>('expanded', { required: true })
+const maximized = defineModel<boolean>('maximized', { required: true })
+const selected = ref('搜索结果')
+const tab = computed(() => expanded.value ? selected.value : '')
+const toggleLabel = computed(() => expanded.value ? '收起分析面板' : '展开分析面板')
 const { result, current } = props.search
 const blockIndex = computed(() => props.block ? props.blocks.indexOf(props.block) : -1)
 const transaction = computed(() => props.transactions[blockIndex.value])
@@ -110,14 +116,18 @@ const related = computed(() => {
   const id = blockIndex.value
   return props.events.filter(item => item.messageId === id)
 })
-function select(label: string) {
-  tab.value = label === tab.value ? '' : label
-  if (!tab.value) maximized.value = false
-  if (tab.value === '搜索结果' && result.value.count) {
-    // 面板展开后编辑器高度变小，重新定位当前命中，避免被面板挡住。
-    void nextTick(() => props.search.move(0))
-  }
+function toggle() {
+  maximized.value = false
+  expanded.value = !expanded.value
 }
+function select(label: string) {
+  if (label === tab.value) return toggle()
+  selected.value = label
+  expanded.value = true
+}
+watch(tab, label => {
+  if (label === '搜索结果' && result.value.count) props.search.move(0)
+}, { flush: 'post' })
 function jump(line: number, column = 1) {
   maximized.value = false
   emit('jump', line, column)
@@ -144,14 +154,17 @@ function preview(index: number) {
   }
 }
 watch(() => props.doc, doc => {
-  if (!doc) { tab.value = ''; maximized.value = false }
+  if (!doc) {
+    selected.value = '搜索结果'
+    expanded.value = maximized.value = false
+  }
 })
 </script>
 
 <style scoped>
-.dock { container-type: inline-size; margin-top: 4px; flex: none; }
-.expanded { height: clamp(140px, 32%, 320px); }
-.maximized { position: absolute; inset: 0; z-index: 50; margin: 0; height: 100%; }
+.dock { container-type: inline-size; }
+.dock-arrow { transform: rotate(-90deg); }
+[aria-expanded=true] .dock-arrow { transform: rotate(90deg); }
 button { flex-shrink: 0; padding: 6px 9px; cursor: pointer; }
 button:hover, [aria-current=true], [aria-pressed=true] { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
 .result-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; text-align: left; }

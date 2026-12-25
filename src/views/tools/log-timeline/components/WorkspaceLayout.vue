@@ -1,6 +1,6 @@
 <template>
-  <div ref="root" class="flex flex-col flex-1 min-h-0 min-w-0 gap-1">
-    <div class="relative flex flex-1 min-h-0">
+  <div class="flex flex-col flex-1 min-h-0 min-w-0 gap-1">
+    <div ref="root" class="relative flex flex-1 min-h-0">
       <aside v-show="logVisible || leftVisible" class="side" aria-label="时间线面板"
         :style="{ width: sizes.left + 'px' }">
         <div v-show="leftVisible" class="h-full overflow-auto">
@@ -27,7 +27,16 @@
       <div v-show="logVisible" class="order-1 flex flex-col flex-1 min-w-0 min-h-0"
         :style="{ marginLeft: leftVisible ? 0 : railGap + 'px', marginRight: rightVisible ? 0 : railGap + 'px' }">
         <div class="flex-1 overflow-auto min-h-0" data-testid="log-pane"><slot /></div>
-        <slot name="bottom" />
+        <div v-if="expanded && !dock.maximized" class="splitter horizontal" :style="{ height: gutter + 'px' }"
+          tabindex="0" role="separator" aria-orientation="horizontal" aria-label="分析面板高度"
+          :aria-valuemin="minimum.bottom" :aria-valuemax="max.bottom" :aria-valuenow="sizes.bottom"
+          @pointerdown="start($event, 'bottom')" @pointermove="move" @lostpointercapture="stop"
+          @keydown="adjust($event, 'bottom')" />
+        <div class="flex-none" :class="{ 'absolute inset-0 z-50': dock.maximized }"
+          :style="{ height: expanded && !dock.maximized ? sizes.bottom + 'px' : undefined,
+            marginTop: expanded ? 0 : railGap + 'px' }">
+          <slot name="bottom" :dock="dock" />
+        </div>
       </div>
 
       <aside v-show="logVisible || rightVisible" class="side order-3" aria-label="文件与规则面板"
@@ -70,14 +79,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { DArrowRight, FolderOpened, Operation, Timer, RefreshLeft } from '@element-plus/icons-vue'
 import { useWorkspaceLayout } from '../useWorkspaceLayout'
 
 const root = ref<HTMLElement>()
 const sides = ['left', 'right'] as const
-const { narrow, leftVisible, rightVisible, logVisible, sizes, minimum, max, gutter, railGap, show, collapse, reset,
+const { narrow, leftVisible, rightVisible, logVisible, expanded, sizes, minimum, max, gutter, railGap, show, collapse, reset,
   start, move, stop, adjust } = useWorkspaceLayout(root)
+const dock = reactive({ expanded, maximized: false })
 const tabs = [
   { id: 'files', label: '文件', icon: FolderOpened },
   { id: 'rules', label: '规则', icon: Operation }
@@ -141,4 +151,7 @@ button:hover, [role=tab][aria-selected=true] {
 .splitter { cursor: col-resize; touch-action: none; display: grid; place-items: center; flex-shrink: 0; user-select: none; }
 .splitter::before { content: ''; width: 3px; height: 36px; border-radius: 3px; background: var(--el-border-color); }
 .splitter:is(:hover,:active,:focus-visible)::before { background: var(--el-color-primary); height: 100%; }
+.splitter.horizontal { cursor: row-resize; }
+.splitter.horizontal::before { width: 36px; height: 3px; }
+.splitter.horizontal:is(:hover,:active,:focus-visible)::before { width: 100%; }
 </style>

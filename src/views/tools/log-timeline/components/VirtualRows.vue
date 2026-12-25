@@ -41,7 +41,14 @@ function reveal() {
   }
   measure()
 }
-const observer = new ResizeObserver(measure)
+const observer = new ResizeObserver(() => {
+  // 缩放面板时保留可见的当前行，用户已滚到其他位置时不拉回。
+  const start = top.value + offset.value
+  const y = (props.current ?? -1) * props.height
+  const follow = y >= start && y + props.height <= start + size.value
+  measure()
+  if (follow) reveal()
+})
 onMounted(() => {
   observer.observe(viewport.value!)
   measure()

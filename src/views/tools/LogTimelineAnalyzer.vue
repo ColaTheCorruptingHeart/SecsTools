@@ -22,8 +22,9 @@
           </button>
         </div>
       </template>
-      <template #bottom>
-        <AnalysisDock :visible-events="businessFilteredTimelineData" :files="files"
+      <template #bottom="{ dock }">
+        <AnalysisDock v-model:expanded="dock.expanded" v-model:maximized="dock.maximized"
+          :visible-events="businessFilteredTimelineData" :files="files"
           :transactions="transactions" :diagnostics="diagnostics" :request="createParseWorkerRequest" :doc="logContent ? viewRef?.state.doc : undefined" :search="search" :file="currentFile"
           :block="findHoveredMessageBlock(cursorLine)" :blocks="logMessageBlocks" :events="timelineData"
           :names="sourceNames" :find-block="findHoveredMessageBlock" @jump="jumpToLine" @reveal="workspace?.show('log')">
