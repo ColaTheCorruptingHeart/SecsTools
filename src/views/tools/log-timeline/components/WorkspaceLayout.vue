@@ -10,7 +10,7 @@
     <div class="flex flex-1 min-h-0">
       <aside v-show="leftVisible" class="pane" aria-label="规则面板" :style="{ width: sizes.left + 'px' }"><div v-show="filesOpen" class="h-full"><slot name="files" /></div>
         <div v-show="!filesOpen" class="h-full"><slot name="left" /></div></aside>
-      <div class="flex flex-col min-w-0 min-h-0 flex-1" v-show="logVisible || rightVisible">
+      <div class="relative flex flex-col min-w-0 min-h-0 flex-1" v-show="logVisible || rightVisible">
         <div class="flex min-h-0 flex-1">
           <div v-show="logVisible" class="pane flex-1 min-w-0" data-testid="log-pane"><slot /></div>
           <template v-for="side in sides" :key="side">

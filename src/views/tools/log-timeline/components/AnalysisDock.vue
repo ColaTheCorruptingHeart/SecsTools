@@ -1,0 +1,120 @@
+<template>
+  <section class="dock flex flex-col min-w-0 text-xs bg-surface border border-border rounded-lg overflow-hidden"
+    :class="{ expanded: tab, maximized }" aria-label="分析面板">
+    <div class="flex items-center bg-fill-light border-b border-border">
+      <div class="flex flex-1 overflow-x-auto">
+        <button v-for="label in tabs" :key="label" :aria-pressed="tab === label" @click="select(label)">{{ label }}</button>
+      </div>
+      <button v-if="tab" :aria-label="maximized ? '还原面板' : '最大化面板'" @click="maximized = !maximized">
+        <el-icon><FullScreen /></el-icon>
+      </button>
+      <button v-if="tab" aria-label="收起分析面板" @click="select(tab)">×</button>
+    </div>
+    <div v-if="tab" class="min-h-0 overflow-auto flex-1">
+      <template v-if="tab === '搜索结果'">
+        <div v-if="!result.count" class="p-3">
+          {{ search.busy.value ? '搜索中…' : search.error.value || (search.active.value ? '没有匹配的文本' : '请先按 Ctrl+F 搜索日志') }}
+        </div>
+        <VirtualRows v-else :count="result.count" :height="32" :current="current" v-slot="{ index }">
+          <button v-for="row in [preview(index)]" :key="index" class="result-row" :class="{ grouped: row.first }"
+            :aria-current="index === current" @click="pick(index)">
+            <span class="text-fg-muted shrink-0 w-28">{{ row.label }}</span>
+            <span class="font-mono shrink-0">L{{ row.line }}</span>
+            <span class="truncate font-mono">{{ row.before }}<mark>{{ row.hit }}</mark>{{ row.after }}</span>
+          </button>
+        </VirtualRows>
+      </template>
+      <div v-else-if="tab === '报文详情'" class="p-2">
+        <p v-if="!block">请在原文或时间线选择报文</p>
+        <template v-else>
+          <p class="px-2 py-1 font-medium break-all">{{ file?.name }} · L{{ block.startLine }}–{{ block.endLine }} · 同报文 {{ related.length }} 个事件</p>
+          <p v-if="!related.length" class="p-2 text-fg-muted">没有命中已启用的规则</p>
+          <div v-for="(event, i) in related" :key="i" class="border-t border-border py-1">
+            <button class="break-all text-left" @click="jump(event.line)">
+              L{{ event.line }} · {{ event.sxFy }} · {{ event.desc }}
+              {{ event.ceid ? ' · CEID ' + event.ceid : names.get('sf/' + event.ruleId) }}
+              {{ event.keyPath ? event.keyPath + ' = ' + event.keyValue : '' }}
+            </button>
+            <button v-for="source in event.sources" :key="source.id" class="block text-primary"
+              @click="jump(source.line)">L{{ source.line }} · {{ names.get('ceid/' + source.id) || source.path }}</button>
+          </div>
+        </template>
+      </div>
+    </div>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import type { Text } from '@codemirror/state'
+import { FullScreen } from '@element-plus/icons-vue'
+import type { LogSearch } from '../useLogSearch'
+import type { TimelineItem, LogMessageBlock } from '../types'
+import type { LogFileSource } from '../files'
+import { firstVisibleHit, hitAt } from '../search'
+import VirtualRows from './VirtualRows.vue'
+
+const props = defineProps<{
+  doc?: Text
+  search: LogSearch
+  file?: LogFileSource
+  block: LogMessageBlock | null
+  blocks: LogMessageBlock[]
+  events: TimelineItem[]
+  names: Map<string, string>
+  findBlock: (line: number) => LogMessageBlock | null
+}>()
+const emit = defineEmits<{ jump: [line: number], reveal: [] }>()
+const tabs = ['搜索结果', '报文详情']
+const tab = ref('')
+const maximized = ref(false)
+const { result, current } = props.search
+const related = computed(() => {
+  if (!props.block) return []
+  const id = props.blocks.indexOf(props.block)
+  return props.events.filter(item => item.messageId === id)
+})
+function select(label: string) {
+  tab.value = label === tab.value ? '' : label
+  if (!tab.value) maximized.value = false
+}
+function jump(line: number) {
+  maximized.value = false
+  emit('jump', line)
+}
+function pick(index: number) {
+  maximized.value = false
+  emit('reveal')
+  props.search.move(index - current.value)
+}
+function preview(index: number) {
+  const doc = props.doc!
+  const { from, to } = hitAt(result.value, index)
+  const line = doc.lineAt(from)
+  const block = props.findBlock(line.number)
+  const inside = block && to <= doc.line(block.endLine).to
+  const first = inside ? firstVisibleHit(result.value, doc.line(block.startLine).from) : index
+  const last = inside ? firstVisibleHit(result.value, doc.line(block.endLine).to) : index
+  return {
+    label: inside ? '报文 L' + block.startLine + ' · ' + (index - first + 1) + '/' + (last - first) : '报文外',
+    first: first === index, line: line.number,
+    before: doc.sliceString(Math.max(from - 36, line.from), from),
+    hit: doc.sliceString(from, Math.min(to, from + 80)),
+    after: doc.sliceString(to, Math.max(to, Math.min(to + 90, line.to)))
+  }
+}
+watch(() => props.doc, doc => {
+  if (!doc) { tab.value = ''; maximized.value = false }
+})
+</script>
+
+<style scoped>
+.dock { margin-top: 4px; flex: none; }
+.expanded { height: clamp(140px, 32%, 320px); }
+.maximized { position: absolute; inset: 0; z-index: 50; margin: 0; height: 100%; }
+button { flex-shrink: 0; padding: 6px 9px; cursor: pointer; }
+button:hover, [aria-current=true], [aria-pressed=true] { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
+.result-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; text-align: left; }
+.grouped { border-top: 1px solid var(--el-border-color-lighter); }
+mark { background: #fde68a; color: #422006; }
+</style>

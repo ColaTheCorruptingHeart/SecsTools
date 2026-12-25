@@ -22,6 +22,11 @@
           </button>
         </div>
       </template>
+      <template #bottom>
+        <AnalysisDock :doc="logContent ? viewRef?.state.doc : undefined" :search="search" :file="currentFile"
+          :block="findHoveredMessageBlock(cursorLine)" :blocks="logMessageBlocks" :events="timelineData"
+          :names="sourceNames" :find-block="findHoveredMessageBlock" @jump="jumpToLine" @reveal="workspace?.show('log')" />
+      </template>
       <template #status>
         <span>{{ files.length }} 文件</span>
         <span>{{ logMessageBlocks.length }} 报文</span>
@@ -255,6 +260,7 @@
 
 <script setup lang="ts">
 import { ref, shallowRef, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import AnalysisDock from './log-timeline/components/AnalysisDock.vue'
 import WorkspaceLayout from './log-timeline/components/WorkspaceLayout.vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
