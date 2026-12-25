@@ -1275,7 +1275,7 @@ const handleLogDoubleClick = (event: MouseEvent, view: EditorView) => {
     return false
   }
 
-  workspace.value?.show('left')
+  workspace.value?.show('right')
   void nextTick(() => timelinePanelRef.value?.centerAndFlashItem(getTimelineItemKey(item)))
   return true
 }

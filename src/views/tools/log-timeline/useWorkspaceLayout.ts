@@ -3,9 +3,9 @@ import { computed, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 type Side = 'left' | 'right'
 type Edge = Side | 'bottom'
 type Panel = Side | 'log'
-const key = 'secs.timeline.layout.v2'
-const defaults = { left: 360, right: 300, bottom: 0, hideLeft: false, hideRight: false, hideBottom: true }
-const minimum = { left: 300, right: 250, bottom: 140 }
+const key = 'secs.timeline.layout.v3'
+const defaults = { left: 300, right: 360, bottom: 0, hideLeft: false, hideRight: false, hideBottom: true }
+const minimum = { left: 250, right: 300, bottom: 140 }
 const gutter = 10
 const rail = 32
 const railGap = 4
@@ -14,14 +14,16 @@ const editorHeight = 260
 
 function readLayout() {
   try {
-    // 旧布局的时间线在右边，保存的宽度和折叠状态跟随各自面板。
+    // 只有 v2 的时间线在左侧，换边时保留各面板原有的尺寸和折叠状态。
     const saved = localStorage.getItem(key)
-    const data = JSON.parse(saved ?? localStorage.getItem('secs.timeline.layout.v1') ?? '{}')
+    const swapped = saved === null ? localStorage.getItem('secs.timeline.layout.v2') : null
+    const data = JSON.parse(saved ?? swapped ?? localStorage.getItem('secs.timeline.layout.v1') ?? '{}')
     if (Number.isFinite(data.left) && Number.isFinite(data.right)) {
-      if (!saved) return { ...defaults, left: data.right, right: data.left,
-        hideLeft: data.hideRight === true, hideRight: data.hideLeft === true }
       return {
-        left: data.left, right: data.right, hideLeft: data.hideLeft === true, hideRight: data.hideRight === true,
+        left: swapped ? data.right : data.left,
+        right: swapped ? data.left : data.right,
+        hideLeft: (swapped ? data.hideRight : data.hideLeft) === true,
+        hideRight: (swapped ? data.hideLeft : data.hideRight) === true,
         bottom: Number.isFinite(data.bottom) && data.bottom > 0 ? data.bottom : defaults.bottom,
         hideBottom: data.hideBottom !== false
       }
@@ -44,10 +46,10 @@ export function useWorkspaceLayout(root: Ref<HTMLElement | undefined>) {
     get: () => !prefs.value.hideBottom,
     set: (value: boolean) => { prefs.value.hideBottom = !value }
   })
-  const narrow = computed(() => width.value < editor + minimum.left + gutter + rail + railGap)
+  const narrow = computed(() => width.value < editor + minimum.right + gutter + rail + railGap)
   const singleSide = computed(() => width.value < editor + minimum.left + minimum.right + gutter * 2)
   const active = ref<Panel>('log')
-  const preferred = ref<Side>('left')
+  const preferred = ref<Side>('right')
   const leftVisible = computed(() => narrow.value ? active.value === 'left' :
     !prefs.value.hideLeft && (!singleSide.value || preferred.value === 'left' || prefs.value.hideRight))
   const rightVisible = computed(() => narrow.value ? active.value === 'right' :
@@ -57,11 +59,11 @@ export function useWorkspaceLayout(root: Ref<HTMLElement | undefined>) {
     (leftVisible.value ? gutter : railGap) - (rightVisible.value ? gutter : railGap))
   const sizes = computed(() => {
     if (narrow.value) return { left: leftVisible.value ? width.value : rail, right: rightVisible.value ? width.value : rail, bottom: bottom.value }
-    const left = leftVisible.value
-      ? Math.max(minimum.left, Math.min(prefs.value.left, available.value - (rightVisible.value ? minimum.right : rail)))
-      : rail
     const right = rightVisible.value
-      ? Math.max(minimum.right, Math.min(prefs.value.right, available.value - left))
+      ? Math.max(minimum.right, Math.min(prefs.value.right, available.value - (leftVisible.value ? minimum.left : rail)))
+      : rail
+    const left = leftVisible.value
+      ? Math.max(minimum.left, Math.min(prefs.value.left, available.value - right))
       : rail
     return { left, right, bottom: bottom.value }
   })
@@ -84,7 +86,7 @@ export function useWorkspaceLayout(root: Ref<HTMLElement | undefined>) {
   function reset() {
     prefs.value = { ...defaults }
     active.value = 'log'
-    preferred.value = 'left'
+    preferred.value = 'right'
   }
   function resize(side: Edge, size: number) {
     prefs.value[side] = Math.round(Math.max(minimum[side], Math.min(max.value[side], size)))
@@ -131,7 +133,7 @@ export function useWorkspaceLayout(root: Ref<HTMLElement | undefined>) {
     observer.observe(root.value!)
   })
   onUnmounted(() => observer.disconnect())
-  watch(singleSide, () => { preferred.value = 'left' })
+  watch(singleSide, () => { preferred.value = 'right' })
   watch(narrow, () => { active.value = 'log' })
   watch(prefs, () => { if (!drag) persist() }, { deep: true })
   return { narrow, leftVisible, rightVisible, logVisible, expanded, sizes, gutter, railGap, minimum, max, show, collapse, reset,

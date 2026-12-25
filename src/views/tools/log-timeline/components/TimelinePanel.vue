@@ -4,7 +4,7 @@
       <div class="h-10 px-2 flex gap-1 justify-between items-center">
         <button type="button" title="收起时间线" aria-label="收起时间线" @click="emit('collapse')"
           class="flex items-center gap-1 cursor-pointer rounded p-1 text-xs hover:text-primary hover:bg-primary-soft">
-          <el-icon><DArrowLeft /></el-icon>时间线
+          时间线<el-icon><DArrowRight /></el-icon>
         </button>
         <button class="text-xs text-primary cursor-pointer" :aria-pressed="compact" @click="compact = !compact">
           {{ compact ? '标准模式' : '紧凑模式' }}
@@ -151,7 +151,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { DArrowLeft, CircleCheck, CircleClose, Connection, Download, PriceTag } from '@element-plus/icons-vue'
+import { DArrowRight, CircleCheck, CircleClose, Connection, Download, PriceTag } from '@element-plus/icons-vue'
 import { emptyFilters, labels, type Filters } from '../filters'
 import TimelineFilters from './TimelineFilters.vue'
 import type { RangeMarkerKind, TimelineItem } from '../types'

@@ -1,16 +1,37 @@
 <template>
   <div class="flex flex-col flex-1 min-h-0 min-w-0 gap-1">
     <div ref="root" class="relative flex flex-1 min-h-0">
-      <aside v-show="logVisible || leftVisible" class="side" aria-label="时间线面板"
+      <aside v-show="logVisible || leftVisible" class="side" aria-label="文件与规则面板"
         :style="{ width: sizes.left + 'px' }">
-        <div v-show="leftVisible" class="h-full overflow-auto">
-          <slot name="timeline" :collapse="() => collapse('left')" />
-        </div>
         <div v-if="!leftVisible" class="rail">
-          <button type="button" aria-label="展开时间线" title="展开时间线" @click="show('left')">
-            <el-icon><Timer /></el-icon><span>时间线</span>
+          <button v-for="tab in tabs" :key="tab.id" type="button" :aria-label="'展开' + tab.label"
+            :title="'展开' + tab.label" @click="openTab(tab.id)">
+            <el-icon><component :is="tab.icon" /></el-icon><span>{{ tab.label }}</span>
           </button>
         </div>
+        <div v-show="leftVisible" class="flex flex-col h-full">
+          <div class="side-head">
+            <div role="tablist" aria-label="文件与规则" class="flex h-full">
+              <button v-for="tab in tabs" :id="'tab-' + tab.id" :key="tab.id" type="button"
+                role="tab" :aria-selected="selected === tab.id" :aria-controls="'panel-' + tab.id"
+                :tabindex="selected === tab.id ? 0 : -1" @click="openTab(tab.id)"
+                @keydown.left.prevent="switchTab" @keydown.right.prevent="switchTab">
+                <el-icon><component :is="tab.icon" /></el-icon>{{ tab.label }}
+              </button>
+            </div>
+            <button class="icon-button ml-auto" type="button" aria-label="收起文件与规则" title="收起文件与规则" @click="collapse('left')">
+              <el-icon><DArrowLeft /></el-icon>
+            </button>
+          </div>
+          <div v-for="tab in tabs" v-show="selected === tab.id" :id="'panel-' + tab.id" :key="tab.id"
+            role="tabpanel" :aria-labelledby="'tab-' + tab.id" class="min-h-0 flex-1 overflow-auto">
+            <slot :name="tab.id" />
+          </div>
+        </div>
+        <button class="icon-button reset" :class="{ 'rail-reset': !leftVisible }" type="button"
+          title="恢复默认布局" aria-label="恢复默认布局" @click="selected = 'rules'; reset()">
+          <el-icon><RefreshLeft /></el-icon>
+        </button>
       </aside>
 
       <template v-for="side in sides" :key="side">
@@ -18,7 +39,7 @@
           class="splitter" :class="{ 'order-2': side === 'right' }"
           :style="{ width: gutter + 'px' }"
           tabindex="0" role="separator" aria-orientation="vertical"
-          :aria-label="side === 'left' ? '时间线宽度' : '文件与规则栏宽度'"
+          :aria-label="side === 'left' ? '文件与规则栏宽度' : '时间线宽度'"
           :aria-valuemin="minimum[side]" :aria-valuemax="max[side]" :aria-valuenow="sizes[side]"
           @pointerdown="start($event, side)" @pointermove="move" @lostpointercapture="stop"
           @keydown="adjust($event, side)" />
@@ -39,37 +60,16 @@
         </div>
       </div>
 
-      <aside v-show="logVisible || rightVisible" class="side order-3" aria-label="文件与规则面板"
+      <aside v-show="logVisible || rightVisible" class="side order-3" aria-label="时间线面板"
         :style="{ width: sizes.right + 'px' }">
+        <div v-show="rightVisible" class="h-full overflow-auto">
+          <slot name="timeline" :collapse="() => collapse('right')" />
+        </div>
         <div v-if="!rightVisible" class="rail">
-          <button v-for="tab in tabs" :key="tab.id" type="button" :aria-label="'展开' + tab.label"
-            :title="'展开' + tab.label" @click="openTab(tab.id)">
-            <el-icon><component :is="tab.icon" /></el-icon><span>{{ tab.label }}</span>
+          <button type="button" aria-label="展开时间线" title="展开时间线" @click="show('right')">
+            <el-icon><Timer /></el-icon><span>时间线</span>
           </button>
         </div>
-        <div v-show="rightVisible" class="flex flex-col h-full">
-          <div class="side-head">
-            <div role="tablist" aria-label="文件与规则" class="flex h-full">
-              <button v-for="tab in tabs" :id="'tab-' + tab.id" :key="tab.id" type="button"
-                role="tab" :aria-selected="selected === tab.id" :aria-controls="'panel-' + tab.id"
-                :tabindex="selected === tab.id ? 0 : -1" @click="openTab(tab.id)"
-                @keydown.left.prevent="switchTab" @keydown.right.prevent="switchTab">
-                <el-icon><component :is="tab.icon" /></el-icon>{{ tab.label }}
-              </button>
-            </div>
-            <button class="icon-button ml-auto" type="button" aria-label="收起文件与规则" title="收起文件与规则" @click="collapse('right')">
-              <el-icon><DArrowRight /></el-icon>
-            </button>
-          </div>
-          <div v-for="tab in tabs" v-show="selected === tab.id" :id="'panel-' + tab.id" :key="tab.id"
-            role="tabpanel" :aria-labelledby="'tab-' + tab.id" class="min-h-0 flex-1 overflow-auto">
-            <slot :name="tab.id" />
-          </div>
-        </div>
-        <button class="icon-button reset" :class="{ 'rail-reset': !rightVisible }" type="button"
-          title="恢复默认布局" aria-label="恢复默认布局" @click="selected = 'rules'; reset()">
-          <el-icon><RefreshLeft /></el-icon>
-        </button>
       </aside>
     </div>
     <footer class="flex items-center flex-wrap gap-x-3 px-2 text-xs text-fg-muted tabular-nums" data-testid="status-bar">
@@ -80,7 +80,7 @@
 
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
-import { DArrowRight, FolderOpened, Operation, Timer, RefreshLeft } from '@element-plus/icons-vue'
+import { DArrowLeft, FolderOpened, Operation, Timer, RefreshLeft } from '@element-plus/icons-vue'
 import { useWorkspaceLayout } from '../useWorkspaceLayout'
 
 const root = ref<HTMLElement>()
@@ -96,7 +96,7 @@ type Tab = typeof tabs[number]['id']
 const selected = ref<Tab>('rules')
 function openTab(tab: Tab) {
   selected.value = tab
-  show('right')
+  show('left')
 }
 function switchTab() {
   openTab(selected.value === 'files' ? 'rules' : 'files')
