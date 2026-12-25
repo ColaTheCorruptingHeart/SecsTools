@@ -44,6 +44,7 @@ test('syncs range points to existing and virtual timeline nodes', async ({ page 
   await page.screenshot({ path: testInfo.outputPath('range-markers-desktop.png'), fullPage: true })
 
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('navigation', { name: '工作区布局' }).getByText('时间线').click()
   await virtualItem.scrollIntoViewIfNeeded()
   await expect(virtualItem).toBeVisible()
   const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)

@@ -1,5 +1,5 @@
 ﻿<template>
-  <div class="flex-1 min-w-0 bg-surface rounded-xl border border-border shadow-sm flex flex-col overflow-hidden min-h-[420px] lg:min-h-0">
+  <div class="min-w-0 bg-surface rounded-xl border border-border shadow-sm flex flex-col overflow-hidden min-h-[260px] h-full">
     <div class="bg-fill-light border-b border-border px-3 py-2 flex flex-wrap items-center justify-between gap-1">
       <div class="flex min-w-0 items-center gap-2 text-sm">
         <span class="shrink-0 font-medium text-fg-regular">日志内容</span>

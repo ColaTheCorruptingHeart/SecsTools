@@ -1,5 +1,5 @@
 ﻿<template>
-  <div class="lg:w-72 xl:w-80 shrink-0 bg-surface rounded-xl border border-border shadow-sm flex flex-col overflow-hidden h-[460px] lg:h-full">
+  <div class="bg-surface rounded-xl border border-border shadow-sm flex flex-col overflow-hidden min-h-[380px] h-full">
     <div class="bg-fill-light border-b border-border font-medium text-sm flex flex-col text-fg-regular shrink-0">
       <div class="p-2 px-4 flex justify-between items-center">
         <span>时间线</span>

@@ -1,7 +1,7 @@
 ﻿<template>
   <div
     ref="pageRoot"
-    @keydown.capture="search.keydown"
+    @keydown.capture="handleSearchKey"
     class="relative h-full flex flex-col gap-4"
     v-loading="loading"
     element-loading-text="正在解析日志文件，请稍候..."
@@ -10,9 +10,8 @@
     @dragleave="handlePageDragLeave"
     @drop="handlePageDrop"
   >
-    <!-- Main Content -->
-    <div class="flex-1 flex flex-col lg:flex-row gap-2 min-h-0 overflow-y-auto lg:overflow-hidden custom-scrollbar">
-        <!-- Left: Rules -->
+    <WorkspaceLayout ref="workspace" @reveal="viewRef?.requestMeasure()">
+      <template #left>
         <RulesPanel
         :sources="ceidExtractors"
         :rules-list="rulesList"
@@ -32,6 +31,7 @@
         @highlightChanged="updateHighlights"
         />
         <input type="file" ref="jsonFileInput" class="hidden" accept=".json" @change="onJsonFileSelected" />
+      </template>
 
       <LogViewerPanel
         :log-content="logContent"
@@ -82,7 +82,7 @@
         </template>
       </LogViewerPanel>
 
-      <!-- Right: Timeline -->
+      <template #right>
       <TimelinePanel
         ref="timelinePanelRef"
         :items="filteredTimelineData"
@@ -108,7 +108,8 @@
         @exportLogs="exportMatchedLogs"
         @exportCommandSet="exportMatchedCommandSet"
       />
-    </div>
+      </template>
+    </WorkspaceLayout>
 
     <div
       v-if="messageBlockContextMenu.visible"
@@ -233,7 +234,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, shallowRef, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import WorkspaceLayout from './log-timeline/components/WorkspaceLayout.vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Bottom, CopyDocument, DArrowLeft, DArrowRight, Delete, DocumentCopy, Download, SetUp, Top } from '@element-plus/icons-vue'
@@ -279,6 +281,7 @@ import RulesPanel from './log-timeline/components/RulesPanel.vue'
 import SxFyRuleDialog from './log-timeline/components/SxFyRuleDialog.vue'
 import TimelinePanel from './log-timeline/components/TimelinePanel.vue'
 
+const workspace = ref<InstanceType<typeof WorkspaceLayout>>()
 const loading = ref(false)
 const router = useRouter()
 const pageRoot = ref<HTMLDivElement | null>(null)
@@ -562,6 +565,12 @@ const sourceNames = computed(() => {
 const baseEvents = computed(() => filterEvents(timelineData.value, filters.value))
 
 const search = useLogSearch(viewRef, logContent, logMessageBlocks, baseEvents)
+function handleSearchKey(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' || (event.key === 'F3' && search.open.value)) {
+    workspace.value?.show('log')
+  }
+  search.keydown(event)
+}
 const businessFilteredTimelineData = computed(() => {
   if (!search.linked.value || !search.active.value || search.error.value) return baseEvents.value
   const hits = search.result.value.messages
@@ -1289,7 +1298,8 @@ const handleLogDoubleClick = (event: MouseEvent, view: EditorView) => {
     return false
   }
 
-  timelinePanelRef.value?.centerAndFlashItem(getTimelineItemKey(item))
+  workspace.value?.show('right')
+  void nextTick(() => timelinePanelRef.value?.centerAndFlashItem(getTimelineItemKey(item)))
   return true
 }
 
@@ -2202,7 +2212,9 @@ const applyRulesAndParse = () => {
   }, 100)
 }
 
-const jumpToLine = (lineNumber: number) => {
+const jumpToLine = async (lineNumber: number) => {
+  workspace.value?.show('log')
+  await nextTick()
   if (viewRef.value && lineNumber > 0) {
     const doc = viewRef.value.state.doc
     if (lineNumber <= doc.lines) {
