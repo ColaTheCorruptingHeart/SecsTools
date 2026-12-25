@@ -40,6 +40,16 @@
         <p v-if="!block">请在原文或时间线选择报文</p>
         <template v-else>
           <p class="px-2 py-1 font-medium break-all">{{ file?.name }} · L{{ block.startLine }}–{{ block.endLine }} · 同报文 {{ related.length }} 个事件</p>
+          <div class="flex flex-wrap items-center gap-1 px-2">
+            <button v-if="blocks[blockIndex - 1]" @click="jump(blocks[blockIndex - 1]!.startLine)">上一条报文</button>
+            <button v-if="blocks[blockIndex + 1]" @click="jump(blocks[blockIndex + 1]!.startLine)">下一条报文</button>
+            <span>请求响应 · {{ transaction?.state ?? '未确定' }}</span>
+            <span v-if="transaction">会话 {{ transaction.session }} · System Bytes {{ transaction.system }}</span>
+            <button v-if="transaction?.peer != null" class="text-primary" @click="jump(blocks[transaction.peer]!.startLine)">
+              {{ transaction.peer > blockIndex ? '响应' : '请求' }} L{{ blocks[transaction.peer]!.startLine }} ·
+              {{ transaction.elapsed == null ? '耗时未确定' : transaction.elapsed + ' ms' }}
+            </button>
+          </div>
           <p v-if="!related.length" class="p-2 text-fg-muted">没有命中已启用的规则</p>
           <div v-for="(event, i) in related" :key="i" class="border-t border-border py-1">
             <button class="break-all text-left" @click="jump(event.line)">
@@ -68,6 +78,7 @@ import { firstVisibleHit, hitAt } from '../search'
 import VirtualRows from './VirtualRows.vue'
 
 const props = defineProps<{
+  transactions: Record<number, import('../transactions').Transaction>
   diagnostics: TimelineParseDiagnostic[]
   request: (text: string) => LogTimelineWorkerRequest
   doc?: Text
@@ -84,9 +95,11 @@ const tabs = ['搜索结果', '报文详情', '诊断', 'SML 树', '规则预览
 const tab = ref('')
 const maximized = ref(false)
 const { result, current } = props.search
+const blockIndex = computed(() => props.block ? props.blocks.indexOf(props.block) : -1)
+const transaction = computed(() => props.transactions[blockIndex.value])
 const related = computed(() => {
   if (!props.block) return []
-  const id = props.blocks.indexOf(props.block)
+  const id = blockIndex.value
   return props.events.filter(item => item.messageId === id)
 })
 function select(label: string) {

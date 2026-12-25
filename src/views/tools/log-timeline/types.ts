@@ -65,6 +65,7 @@ export interface TimelineParseDiagnostic {
 }
 
 export interface LogTimelineAnalysisResult {
+  transactions: Record<number, import('./transactions').Transaction>
   timeline: TimelineItem[]
   diagnostics: TimelineParseDiagnostic[]
   messageCount: number

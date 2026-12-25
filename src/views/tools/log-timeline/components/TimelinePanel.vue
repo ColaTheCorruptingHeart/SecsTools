@@ -136,6 +136,11 @@
       <button class="timeline-context-menu__item secs-context-menu__item" type="button" role="menuitem" :disabled="!isSelectableContextItem || !timelineContextMenu.item?.ceid" @click="handleContextMenuAction('selectSameCeid')">
         <el-icon><PriceTag /></el-icon><span>选择同CEID</span>
       </button>
+      <button v-for="field in quickFields" :key="field" class="timeline-context-menu__item secs-context-menu__item"
+        type="button" role="menuitem" :disabled="!isSelectableContextItem || !timelineContextMenu.item?.[field]"
+        @click="quickFilter(field)">
+        <el-icon><PriceTag /></el-icon><span>仅看相同{{ labels[field] }}</span>
+      </button>
     </div>
   </div>
 </template>
@@ -143,7 +148,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { CircleCheck, CircleClose, Connection, Download, PriceTag } from '@element-plus/icons-vue'
-import { emptyFilters, type Filters } from '../filters'
+import { emptyFilters, labels, type Filters } from '../filters'
 import TimelineFilters from './TimelineFilters.vue'
 import type { RangeMarkerKind, TimelineItem } from '../types'
 
@@ -272,9 +277,16 @@ const handleItemCheckedChange = (item: TimelineItem, checked: boolean) => {
   emit('toggleItemChecked', { key, checked, shiftKey })
 }
 
+const quickFields = ['sxFy', 'ceid', 'keyValue'] as const
+function quickFilter(field: typeof quickFields[number]) {
+  const value = timelineContextMenu.value.item?.[field]
+  if (value) filters.value = { ...filters.value, [field]: { exclude: false, values: [value] } }
+  closeTimelineContextMenu()
+}
+
 const getContextMenuPosition = (event: MouseEvent) => {
   const menuWidth = 216
-  const menuHeight = 148
+  const menuHeight = 262
   const margin = 8
 
   return {

@@ -23,7 +23,7 @@
         </div>
       </template>
       <template #bottom>
-        <AnalysisDock :diagnostics="diagnostics" :request="createParseWorkerRequest" :doc="logContent ? viewRef?.state.doc : undefined" :search="search" :file="currentFile"
+        <AnalysisDock :transactions="transactions" :diagnostics="diagnostics" :request="createParseWorkerRequest" :doc="logContent ? viewRef?.state.doc : undefined" :search="search" :file="currentFile"
           :block="findHoveredMessageBlock(cursorLine)" :blocks="logMessageBlocks" :events="timelineData"
           :names="sourceNames" :find-block="findHoveredMessageBlock" @jump="jumpToLine" @reveal="workspace?.show('log')" />
       </template>
@@ -351,6 +351,7 @@ const defaultDocumentTitle = document.title
 const timelineData = shallowRef<TimelineItem[]>([])
 const logMessageBlocks = shallowRef<LogMessageBlock[]>([])
 const files = shallowRef<LogFileSource[]>([])
+const transactions = shallowRef<Record<number, import('./log-timeline/transactions').Transaction>>({})
 const diagnostics = shallowRef<TimelineParseDiagnostic[]>([])
 const cursorLine = ref(1)
 const currentFile = computed(() => sourceAt(files.value, cursorLine.value))
@@ -1307,6 +1308,7 @@ const handleWindowKeydown = (event: KeyboardEvent) => {
 watch(logContent, content => {
   resetMessageBlocks()
   cursorLine.value = 1
+  transactions.value = {}
   diagnostics.value = []
   if (!content) files.value = []
 })
@@ -2153,6 +2155,7 @@ const applyRulesAndParse = () => {
       }
 
       logMessageBlocks.value = response.blocks
+      transactions.value = response.transactions
       diagnostics.value = response.diagnostics
       timelineData.value = response.timeline
       const errorCount = response.diagnostics.filter(diagnostic => diagnostic.severity === 'error').length

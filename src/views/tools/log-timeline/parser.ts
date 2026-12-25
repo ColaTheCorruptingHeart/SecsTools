@@ -1,6 +1,7 @@
 import type { CeidMatchMode, RuleItem, SxFyRuleItem, TimelineItem } from './types'
 import type { SecsLogDialect as LogDialect } from '../secs-log/types'
 import type { CeidExtractor, CeidMatchRule } from './types'
+import { pairMessages } from './transactions'
 import { legacyExtractors, parsePath } from './rules'
 import {
   matchHeaderLine,
@@ -153,7 +154,8 @@ export function analyzeLogTimelineDetailed(
     })
   })
 
-  return { timeline, diagnostics, blocks, messageCount: blocks.length }
+  const transactions = pairMessages(lines, blocks, files?.map(file => file.startLine))
+  return { timeline, diagnostics, blocks, messageCount: blocks.length, transactions }
 }
 
 export function analyzeLogTimeline(
