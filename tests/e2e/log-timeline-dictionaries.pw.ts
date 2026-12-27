@@ -22,6 +22,31 @@ async function importEntries(page: Page, text: string) {
   await expect(page.locator('.el-loading-mask')).toHaveCount(0)
 }
 
+test('ALL keeps same-number entries independent and adds manual entries to Public', async ({ page }) => {
+  const panel = page.getByRole('tabpanel', { name: '规则' })
+  const selector = panel.locator('.el-select__wrapper')
+  await expect(selector).toContainText('ALL')
+  await expect(panel).not.toContainText('手动导入到 Public')
+  await selectDictionary(page, 'S6F3 [0][1]')
+  await importEntries(page, '1001=ChamberStart')
+  await selectDictionary(page, 'ALL · 全部字典')
+  const shared = panel.locator('[data-dictionary=""]').filter({ hasText: 'LotStart' })
+  const chamber = panel.locator('[data-dictionary="s6f3"]').filter({ hasText: 'ChamberStart' })
+  await expect(shared).toContainText('Public')
+  await expect(chamber).toContainText('S6F3')
+  await chamber.locator('.el-checkbox').click()
+  await expect(chamber.getByRole('checkbox')).not.toBeChecked()
+  await expect(shared.getByRole('checkbox')).toBeChecked()
+  await importEntries(page, '1001=Conflict\n3001=NewEvent')
+  await expect(panel.locator('[data-dictionary=""]')).toHaveCount(4)
+  await expect(shared).toBeVisible()
+  await chamber.getByRole('button', { name: /删除 CEID 1001/ }).click()
+  await expect(chamber).toHaveCount(0)
+  await selectDictionary(page, 'Public · 公共字典')
+  await expect(panel.getByText('NewEvent')).toBeVisible()
+  await expect(shared).toBeVisible()
+})
+
 test('overrides Public for one source and round trips the dictionary and its independent copy', async ({ page }, info) => {
   await page.getByLabel('启用 S6F3', { exact: true }).check()
   await page.locator('input[accept=".log,.txt"]').setInputFiles('docs/log-timeline/mixed-events.txt')
@@ -34,8 +59,6 @@ test('overrides Public for one source and round trips the dictionary and its ind
   const special = items.filter({ hasText: 'SourceOnly' })
   await expect(special).toContainText('S6F3')
   await special.click()
-  await page.getByText('规则预览', { exact: true }).click()
-  await expect(page.getByRole('region', { name: '分析面板' })).toContainText('命中 SourceOnly · 专属字典')
   await page.screenshot({ path: info.outputPath('dedicated.png') })
   const enabled = page.getByLabel('启用 CEID 1001', { exact: true })
   await enabled.uncheck()
@@ -68,17 +91,6 @@ test('overrides Public for one source and round trips the dictionary and its ind
   await selectDictionary(page, 'S6F3 [0][1]')
   await page.getByLabel('删除 CEID 1001').click()
   await expect(publicHits).toHaveCount(2)
-})
-
-test('refreshes sample previews after dictionary changes without opening a log', async ({ page }) => {
-  await page.getByText('规则预览', { exact: true }).click()
-  await page.getByLabel('使用自填样本').check()
-  const dock = page.getByRole('region', { name: '分析面板' })
-  await dock.getByLabel('验证样本').fill('S6F11 W\n<L,2 <U4 1> <U4 1001>>')
-  await expect(dock).toContainText('命中 LotStart')
-  await selectDictionary(page, 'S6F11 [0][1]')
-  await importEntries(page, '1001=Local')
-  await expect(dock).toContainText('命中 Local')
 })
 
 test('confirms removal of a source and keeps the other dictionaries intact', async ({ page }) => {

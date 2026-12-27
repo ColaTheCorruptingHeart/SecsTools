@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { indexDictionaries, legacyExtractors, readRuleConfig } from '../rules'
 import { analyzeLogTimeline } from '../parser'
-import { inspectMessage } from '../inspect'
 
 const sources = legacyExtractors().map(source => ({ ...source, enabled: true }))
 const shared = { ceid: '21', desc: 'Shared', color: '#001122' }
@@ -10,15 +9,13 @@ const log = '10:00:01 RECV S6F11 W\n<L,2 <U4 1> <U4 21>>\n10:00:02 RECV S6F3 W\n
 const config = { schemaVersion: 3, ceidExtractors: sources, ceidRules: [shared, local], sxfyRules: [] }
 
 describe('per-source CEID dictionaries', () => {
-  it('uses the same precedence for worker analysis, colors and previews regardless of dictionary order', () => {
+  it('uses the same precedence for worker analysis and colors regardless of dictionary order', () => {
     for (const rulesList of [[shared, local], [local, shared]]) {
       const lookup = indexDictionaries(rulesList)
       expect(lookup('21', 's6f3')?.color).toBe(local.color)
       expect(lookup('21', 's6f11')?.color).toBe(shared.color)
       expect(analyzeLogTimeline(log, rulesList, [], sources).map(e => [e.desc, e.dictionaryId]))
         .toEqual([['Shared', undefined], ['Local', 's6f3']])
-      const sample = { rulesList, sxfyList: [], ceidExtractors: sources, logContent: 'S6F3 W\n<L,2 <U4 1> <U4 21>>' }
-      expect(inspectMessage(sample).preview[0]?.reason).toContain('命中 Local')
     }
   })
 

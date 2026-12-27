@@ -1,5 +1,9 @@
 import type { CeidExtractor, CeidMatchMode, CeidMatchRule, RuleItem, SxFyRuleItem } from './types'
 
+// 仅用于字典列表，避免与任意字符串来源 ID（包括 "ALL"）和 Public 的空串相撞。
+export const ALL_DICTIONARIES = -1
+export type DictionaryView = string | typeof ALL_DICTIONARIES
+
 export interface RuleConfig {
   schemaVersion: 2 | 3
   ceidExtractors: CeidExtractor[]

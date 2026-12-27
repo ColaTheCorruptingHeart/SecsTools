@@ -9,10 +9,9 @@
         <button class="text-xs text-primary cursor-pointer" :aria-pressed="compact" @click="compact = !compact">
           {{ compact ? '标准模式' : '紧凑模式' }}
         </button>
-        <span class="font-mono text-xs tabular-nums" data-testid="event-count">{{ visibleCount }} / {{ events.length }} 个事件</span>
-        <el-button size="small" link type="primary" @click="filters = emptyFilters()">重置筛选</el-button>
+        <span class="font-mono text-xs tabular-nums ml-auto" data-testid="event-count">{{ visibleCount }} / {{ events.length }} 个事件</span>
       </div>
-      <TimelineFilters v-model="filters" :events="events" :names="sourceNames" />
+      <TimelineFilters v-model="filters" v-model:presets="presets" :events="events" :names="sourceNames" :config="focusRules" />
     </div>
 
     <el-scrollbar ref="timelineScroll" class="flex-1 min-h-0" @scroll="handleViewportScroll" view-class="min-h-full">
@@ -129,6 +128,15 @@
       @click.stop
       @contextmenu.prevent.stop
     >
+      <template v-if="isSelectableContextItem">
+        <button class="secs-context-menu__item" type="button" role="menuitem" @click="focusItem(false)">
+          <el-icon><Star /></el-icon><span>加入关注</span>
+        </button>
+        <button class="secs-context-menu__item" type="button" role="menuitem" @click="focusItem(true)">
+          <el-icon><Aim /></el-icon><span>仅看此项</span>
+        </button>
+        <div class="secs-context-menu__separator"></div>
+      </template>
       <button class="timeline-context-menu__item secs-context-menu__item" type="button" role="menuitem" :disabled="!visibleCount" @click="handleContextMenuAction('selectAll')">
         <el-icon><CircleCheck /></el-icon><span>全选</span>
       </button>
@@ -153,8 +161,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ScrollbarInstance } from 'element-plus'
-import { DArrowRight, CircleCheck, CircleClose, Connection, Download, PriceTag } from '@element-plus/icons-vue'
-import { emptyFilters, labels, type Filters } from '../filters'
+import { DArrowRight, CircleCheck, CircleClose, Connection, Download, PriceTag, Star, Aim } from '@element-plus/icons-vue'
+import { emptyFilters, labels, type Filters, type FilterPreset } from '../filters'
+import { changeFocus, eventFocus, type FocusRules } from '../focus'
 import TimelineFilters from './TimelineFilters.vue'
 import { virtualScroll } from '../virtualScroll'
 import type { RangeMarkerKind, TimelineItem } from '../types'
@@ -169,6 +178,7 @@ const props = defineProps<{
   selectedItemKeys: string[]
   events: TimelineItem[]
   sourceNames: Map<string, string>
+  focusRules: FocusRules
   visibleChecked: number
   exportCount: number
   exportKeepTimeLine: boolean
@@ -291,6 +301,14 @@ const handleItemCheckedChange = (item: TimelineItem, checked: boolean) => {
   emit('toggleItemChecked', { key, checked, shiftKey })
 }
 
+function focusItem(only: boolean) {
+  const item = timelineContextMenu.value.item
+  if (!item || isRangeMarker(item)) return
+  const current = only ? emptyFilters() : filters.value
+  filters.value = { ...current, focus: changeFocus(current.focus, eventFocus(item), 'add') }
+  closeTimelineContextMenu()
+}
+
 const quickFields = ['sxFy', 'ceid', 'keyValue'] as const
 function quickFilter(field: typeof quickFields[number]) {
   const value = timelineContextMenu.value.item?.[field]
@@ -300,7 +318,7 @@ function quickFilter(field: typeof quickFields[number]) {
 
 const getContextMenuPosition = (event: MouseEvent) => {
   const menuWidth = 216
-  const menuHeight = 262
+  const menuHeight = 288
   const margin = 8
 
   return {
@@ -533,6 +551,7 @@ defineExpose({
 })
 
 const filters = defineModel<Filters>('filters', { required: true })
+const presets = defineModel<FilterPreset[]>('presets', { required: true })
 
 const exportKeepTimeLineModel = computed({
   get: () => props.exportKeepTimeLine,

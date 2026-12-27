@@ -22,23 +22,30 @@
         <template #dictionary>
           <div class="px-2 pt-2">
             <el-select v-model="dictionary" size="small" aria-label="当前 CEID 字典" :empty-values="[null, undefined]">
+              <el-option label="ALL · 全部字典" :value="ALL_DICTIONARIES" />
               <el-option label="Public · 公共字典" value="" />
               <el-option v-for="source in sources" :key="source.id" :value="source.id" :label="sourceLabel(source)" />
             </el-select>
-            <p class="text-[11px] text-fg-muted mt-1">{{ dictionary ? '优先使用本字典，未命中时查 Public' : '适用于所有来源，专属条目优先' }}</p>
           </div>
           <el-scrollbar :key="dictionary" class="min-h-0 flex-1" view-class="p-2 flex flex-col gap-1.5">
-            <div v-for="rule in visibleRules" :key="rule.ceid" class="rule" :class="{ 'opacity-50': rule.enabled === false }">
-              <el-checkbox v-model="rule.enabled" size="small" :aria-label="'启用 CEID ' + rule.ceid" @change="emit('rulesChanged')" />
+            <div v-for="rule in visibleRules" :key="JSON.stringify([rule.dictionaryId, rule.ceid])"
+              class="rule" :class="{ 'opacity-50': rule.enabled === false }" :data-dictionary="rule.dictionaryId ?? ''">
+              <el-checkbox v-model="rule.enabled" size="small" :aria-label="'启用 ' + entryLabel(rule)" @change="emit('rulesChanged')" />
               <el-color-picker v-model="rule.color" :clearable="false" size="small" :show-alpha="false" :disabled="rule.enabled === false"
                 :predefine="predefineColors" @change="emit('highlightChanged')" />
-              <span class="text-[11px] font-mono font-bold truncate max-w-20" :title="rule.ceid">{{ rule.ceid }}</span>
-              <span class="flex-1 text-xs text-fg-muted truncate" :title="rule.desc">{{ rule.desc }}</span>
-              <el-button type="primary" link :aria-label="'编辑 CEID ' + rule.ceid" @click="editEntry(rule)"><el-icon><Edit /></el-icon></el-button>
-              <el-button type="danger" link :aria-label="'删除 CEID ' + rule.ceid" @click="emit('removeRule', rule)"><el-icon><Delete /></el-icon></el-button>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-mono font-bold truncate max-w-20" :title="rule.ceid">{{ rule.ceid }}</span>
+                  <span class="dictionary-badge truncate" :class="{ dedicated: rule.dictionaryId }"
+                    :title="sourceTitle(rule)">{{ sourceBadge(rule) }}</span>
+                </div>
+                <div class="text-xs text-fg-muted truncate" :title="rule.desc">{{ rule.desc }}</div>
+              </div>
+              <el-button type="primary" link :aria-label="'编辑 ' + entryLabel(rule)" @click="editEntry(rule)"><el-icon><Edit /></el-icon></el-button>
+              <el-button type="danger" link :aria-label="'删除 ' + entryLabel(rule)" @click="emit('removeRule', rule)"><el-icon><Delete /></el-icon></el-button>
             </div>
             <p v-if="!visibleRules.length" class="text-center text-xs text-fg-muted py-1">
-              {{ dictionary ? '暂无专属条目，沿用 Public' : '点击“导入”添加公共事件' }}
+              {{ !showAll && dictionary ? '暂无专属条目，沿用 Public' : '点击“导入”添加公共事件' }}
             </p>
           </el-scrollbar>
         </template>
@@ -77,6 +84,7 @@ import { computed } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { Delete, Edit } from '@element-plus/icons-vue'
 import type { CeidExtractor, RuleItem, SxFyRuleItem } from '../types'
+import { ALL_DICTIONARIES, type DictionaryView } from '../rules'
 import RuleSections from './RuleSections.vue'
 
 const props = defineProps<{
@@ -87,8 +95,25 @@ const props = defineProps<{
   hasLogContent: boolean
   exportLoading: boolean
 }>()
-const dictionary = defineModel<string>('dictionary', { required: true })
-const visibleRules = computed(() => props.rulesList.filter(rule => (rule.dictionaryId ?? '') === dictionary.value))
+const dictionary = defineModel<DictionaryView>('dictionary', { required: true })
+const showAll = computed(() => dictionary.value === ALL_DICTIONARIES)
+const visibleRules = computed(() => showAll.value ? props.rulesList
+  : props.rulesList.filter(rule => (rule.dictionaryId ?? '') === dictionary.value))
+const sourceById = computed(() => new Map(props.sources.map(source => [source.id, source])))
+function sourceBadge(rule: RuleItem) {
+  if (!rule.dictionaryId) return 'Public'
+  const source = sourceById.value.get(rule.dictionaryId)
+  if (!source) return rule.dictionaryId
+  const sf = 'S' + source.s + 'F' + source.f
+  return source.name === sf ? sf : source.name + ' · ' + sf
+}
+function sourceTitle(rule: RuleItem) {
+  const source = rule.dictionaryId && sourceById.value.get(rule.dictionaryId)
+  return source ? sourceLabel(source) : 'Public · 公共字典'
+}
+function entryLabel(rule: RuleItem) {
+  return 'CEID ' + rule.ceid + (showAll.value ? ' · ' + sourceTitle(rule) : '')
+}
 function sourceLabel(source: CeidExtractor) {
   const sf = 'S' + source.s + 'F' + source.f
   return (source.name === sf ? sf : source.name + ' · ' + sf) + ' ' + source.keyPos
@@ -107,7 +132,7 @@ const emit = defineEmits<{
   highlightChanged: []
 }>()
 async function editEntry(rule: RuleItem) {
-  const result = await ElMessageBox.prompt('事件描述', '编辑 CEID ' + rule.ceid, {
+  const result = await ElMessageBox.prompt('事件描述', '编辑 ' + entryLabel(rule), {
     inputValue: rule.desc, inputPattern: /\S/, inputErrorMessage: '请输入事件描述',
     confirmButtonText: '保存', cancelButtonText: '取消'
   }).catch(() => null)
@@ -128,4 +153,16 @@ async function editEntry(rule: RuleItem) {
   background: var(--el-fill-color-light);
 }
 .rule :is(.el-checkbox, .el-button) { margin: 0; }
+.dictionary-badge {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--el-fill-color-darker);
+  color: var(--el-text-color-regular);
+  font-size: 10px;
+  line-height: 16px;
+}
+.dictionary-badge.dedicated {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary-dark-2);
+}
 </style>

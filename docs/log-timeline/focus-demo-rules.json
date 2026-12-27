@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 3,
+  "ceidExtractors": [
+    {
+      "id": "main",
+      "name": "设备事件",
+      "s": 6,
+      "f": 11,
+      "keyPos": "[0][1]",
+      "enabled": true
+    },
+    {
+      "id": "chamber",
+      "name": "腔体事件",
+      "s": 6,
+      "f": 3,
+      "keyPos": "[0][1]",
+      "enabled": true
+    },
+    {
+      "id": "detail",
+      "name": "报告附带事件",
+      "s": 6,
+      "f": 11,
+      "keyPos": "[0][2][0][1][2]",
+      "enabled": true
+    }
+  ],
+  "ceidRules": [
+    {
+      "ceid": "1001",
+      "desc": "LotStart · 批次开始",
+      "color": "#059669",
+      "enabled": true
+    },
+    {
+      "ceid": "1002",
+      "desc": "LotEnd · 批次完成",
+      "color": "#0d9488",
+      "enabled": true
+    },
+    {
+      "ceid": "1101",
+      "desc": "RecipeSelected · 配方就绪",
+      "color": "#7c3aed",
+      "enabled": true
+    },
+    {
+      "ceid": "1201",
+      "desc": "ProcessPaused · 暂停加工",
+      "color": "#e97706",
+      "enabled": true
+    },
+    {
+      "ceid": "1202",
+      "desc": "ProcessResumed · 恢复加工",
+      "color": "#0284c7",
+      "enabled": true
+    },
+    {
+      "ceid": "1301",
+      "desc": "LotAborted · 批次中止",
+      "color": "#e11d48",
+      "enabled": true
+    },
+    {
+      "ceid": "1001",
+      "desc": "ChamberStart · 腔体开始",
+      "color": "#2563eb",
+      "dictionaryId": "chamber",
+      "enabled": true
+    },
+    {
+      "ceid": "1002",
+      "desc": "ChamberEnd · 腔体完成",
+      "color": "#4f46e5",
+      "dictionaryId": "chamber",
+      "enabled": true
+    },
+    {
+      "ceid": "2101",
+      "desc": "WaferIn · 晶圆进入",
+      "color": "#0891b2",
+      "dictionaryId": "chamber",
+      "enabled": true
+    },
+    {
+      "ceid": "2102",
+      "desc": "WaferOut · 晶圆退出",
+      "color": "#0d9488",
+      "dictionaryId": "chamber",
+      "enabled": true
+    },
+    {
+      "ceid": "3101",
+      "desc": "InterlockOn · 联锁触发",
+      "color": "#dc2626",
+      "dictionaryId": "detail",
+      "enabled": true
+    },
+    {
+      "ceid": "3102",
+      "desc": "InterlockOff · 联锁解除",
+      "color": "#16a34a",
+      "dictionaryId": "detail",
+      "enabled": true
+    }
+  ],
+  "sxfyRules": [
+    {
+      "id": "remote",
+      "s": 2,
+      "f": 41,
+      "desc": "RCMD · 远程指令",
+      "keyPos": "[0][0]",
+      "color": "#ea580c",
+      "enabled": true
+    },
+    {
+      "id": "lot",
+      "s": 2,
+      "f": 41,
+      "desc": "LOTID · 指令批次",
+      "keyPos": "[0][1][0][1]",
+      "color": "#b45309",
+      "enabled": true
+    },
+    {
+      "id": "reply",
+      "s": 2,
+      "f": 42,
+      "desc": "HCACK · 指令应答",
+      "keyPos": "[0][0]",
+      "color": "#64748b",
+      "enabled": true
+    },
+    {
+      "id": "alarm",
+      "s": 5,
+      "f": 1,
+      "desc": "ALTX · 报警信息",
+      "keyPos": "[0][2]",
+      "color": "#dc2626",
+      "enabled": true
+    },
+    {
+      "id": "report",
+      "s": 6,
+      "f": 11,
+      "desc": "EventReport · 设备报告",
+      "keyPos": "",
+      "color": "#3b82f6",
+      "enabled": true
+    },
+    {
+      "id": "recipe",
+      "s": 7,
+      "f": 19,
+      "desc": "配方列表请求",
+      "keyPos": "",
+      "color": "#9333ea",
+      "enabled": true
+    },
+    {
+      "id": "names",
+      "s": 7,
+      "f": 20,
+      "desc": "配方列表应答",
+      "keyPos": "",
+      "color": "#8b5cf6",
+      "enabled": true
+    },
+    {
+      "id": "delete",
+      "s": 7,
+      "f": 17,
+      "desc": "删除配方请求（无命中）",
+      "keyPos": "",
+      "color": "#be123c",
+      "enabled": true
+    }
+  ]
+}

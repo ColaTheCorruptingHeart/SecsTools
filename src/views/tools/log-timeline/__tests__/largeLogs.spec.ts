@@ -42,17 +42,14 @@ it('maps the physical thumb to both ends without scaling short lists', () => {
   }
 })
 
-it('reassembles unequal batch lengths and transactions whose peers are in different batches', () => {
-  const tx = { session: '1', system: '2', state: '已配对' as const }
+it('reassembles unequal batch lengths without changing message indices', () => {
   const result: LogTimelineAnalysisResult = {
     blocks: Array.from({ length: 5000 }, (_, i) => ({ startLine: i + 1, endLine: i + 1, contentStartLine: i + 1 })),
     timeline: Array.from({ length: 10000 }, (_, i) => ({
       messageId: i >> 1, line: 1 + (i >> 1), time: '', sxFy: 'S6F11', ceid: String(i), desc: 'event'
-    })),
-    transactions: { 0: { ...tx, peer: 4999 }, 4999: { ...tx, peer: 0 } },
-    messageCount: 5000, diagnostics: []
+    }))
   }
-  const output: LogTimelineAnalysisResult = { blocks: [], timeline: [], diagnostics: [], transactions: {}, messageCount: 0 }
+  const output: LogTimelineAnalysisResult = { blocks: [], timeline: [] }
   let batches = 0
   sendBatches(result, batch => {
     batches++

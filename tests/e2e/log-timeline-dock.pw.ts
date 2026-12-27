@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('event-count')).toHaveText('4 / 4 个事件')
 })
 
-test('groups search results, jumps to a hit and inspects all rules on that message', async ({ page }) => {
+test('groups search results and jumps to hits in different messages', async ({ page }) => {
   await page.getByRole('button', { name: '查找' }).click()
   await page.getByRole('searchbox').fill('LOT001')
   const dock = page.getByRole('region', { name: '分析面板' })
@@ -19,36 +19,25 @@ test('groups search results, jumps to a hit and inspects all rules on that messa
   await expect(dock.locator('[aria-current=true]').getByTestId('result-index')).toHaveText('#2')
   await expect(page.getByTestId('search-count')).toHaveText('2 / 4')
   await expect(page.getByTestId('status-bar')).toContainText('合并行 10')
-  await dock.getByText('报文详情').click()
-  await expect(dock).toContainText('同报文 2 个事件')
-  await expect(dock).toContainText('[0][1]')
-  await dock.getByText('搜索结果').click()
   await dock.getByText('报文 L45 · 1/1').click()
   await expect(page.getByTestId('status-bar')).toContainText('合并行 47')
-  await dock.getByText('报文详情').click()
-  await expect(dock).toContainText('没有命中')
+  await expect(page.getByTestId('search-count')).toHaveText('4 / 4')
 })
 
-test('inspects a tree, previews rules and jumps to a diagnostic', async ({ page }) => {
+test('only offers search results and omits diagnostics for malformed messages', async ({ page }) => {
   const dock = page.getByRole('region', { name: '分析面板' })
-  await dock.getByText('SML 树').click()
-  await dock.getByRole('button', { name: /\[0\]\[1\].*1001/ }).click()
-  await expect(page.getByTestId('status-bar')).toContainText('合并行 4')
-  await dock.getByText('规则预览').click()
-  await expect(dock).toContainText('命中 LotStart')
-  await dock.getByLabel('使用自填样本').check()
-  await dock.getByLabel('验证样本').fill('S6F11 W\n<L,0>')
-  await expect(dock).toContainText('路径缺失')
+  await expect(dock.getByRole('button')).toHaveCount(2)
+  await expect(dock.getByRole('button', { name: '搜索结果' })).toBeVisible()
   await page.locator('input[accept=".log,.txt"]').setInputFiles({
     name: 'broken.log', mimeType: 'text/plain', buffer: Buffer.from('10:00:00 RECV S6F11 W\n<L,1')
   })
-  await expect(page.getByTestId('status-bar')).toContainText('1 诊断')
-  await dock.getByText('诊断').click()
-  await dock.getByText('错误').click()
-  await expect(page.getByTestId('status-bar')).toContainText('合并行 2')
+  const status = page.getByTestId('status-bar')
+  await expect(status).toContainText('1 报文')
+  await expect(status).not.toContainText('诊断')
+  await expect(page.getByText(/项 SML 诊断/)).toHaveCount(0)
 })
 
-test('drags the bottom panel, restores its tab and remembers the height', async ({ page }, info) => {
+test('drags the bottom panel, restores search results and remembers the height', async ({ page }, info) => {
   const dock = page.getByRole('region', { name: '分析面板' })
   const handle = page.getByRole('separator', { name: '分析面板高度' })
   const log = page.getByTestId('log-pane')
@@ -68,12 +57,11 @@ test('drags the bottom panel, restores its tab and remembers the height', async 
   await expect(handle).toHaveAttribute('aria-valuenow', String(initial + 90))
   expect((await dock.boundingBox())!.height).toBe(initial + 90)
   expect((await log.boundingBox())!.height).toBe(initialLog - 90)
-  await dock.getByText('报文详情').click()
   await collapse.click()
   await expect(handle).toBeHidden()
   expect((await dock.boundingBox())!.height).toBeLessThan(40)
   await expand.click()
-  await expect(dock.getByText('报文详情')).toHaveAttribute('aria-pressed', 'true')
+  await expect(dock.getByText('搜索结果')).toHaveAttribute('aria-pressed', 'true')
   await dock.getByTitle('最大化面板').click()
   await expect(handle).toBeHidden()
   expect((await dock.boundingBox())!.width).toBeGreaterThan((await log.boundingBox())!.width)

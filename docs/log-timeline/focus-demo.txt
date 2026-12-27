@@ -1,0 +1,706 @@
+08:00:00.000 [Session=1] [System Bytes=10001] SEND S1F1 W
+08:00:00.012 [Session=1] [System Bytes=10001] RECV S1F2
+<L,2
+  <A 'SIM-ETCH-01'>
+  <A 'DEMO-1.0'>
+>.
+08:00:01.000 [Session=1] [System Bytes=10002] SEND S7F19 W
+08:00:01.012 [Session=1] [System Bytes=10002] RECV S7F20
+<L,2
+  <A 'RCP-OX-01'>
+  <A 'RCP-OX-02'>
+>.
+08:00:03.000 [Session=1] [System Bytes=10003] SEND S2F41 W
+<L,2
+  <A 'PP-SELECT'>
+  <L,2
+    <L,2
+      <A 'LOTID'>
+      <A 'LOT001'>
+    >
+    <L,2
+      <A 'PPID'>
+      <A 'RCP-OX-01'>
+    >
+  >
+>.
+08:00:03.016 [Session=1] [System Bytes=10003] RECV S2F42
+<L,2
+  <B 0>
+  <L,0
+  >
+>.
+08:00:04.000 [Session=1] [System Bytes=10004] RECV S6F11 W
+<L,3
+  <U4 1>
+  <U4 1101>
+  <L,1
+    <L,2
+      <U4 101>
+      <L,3
+        <A 'LOT001'>
+        <A 'RCP-OX-01'>
+        <U4 0>
+      >
+    >
+  >
+>.
+08:00:04.012 [Session=1] [System Bytes=10004] SEND S6F12
+<B 0>.
+08:00:06.000 [Session=1] [System Bytes=10005] SEND S2F41 W
+<L,2
+  <A 'START'>
+  <L,2
+    <L,2
+      <A 'LOTID'>
+      <A 'LOT001'>
+    >
+    <L,2
+      <A 'PPID'>
+      <A 'RCP-OX-01'>
+    >
+  >
+>.
+08:00:06.028 [Session=1] [System Bytes=10005] RECV S2F42
+<L,2
+  <B 0>
+  <L,0
+  >
+>.
+08:00:07.000 [Session=1] [System Bytes=10006] RECV S6F11 W
+<L,3
+  <U4 2>
+  <U4 1001>
+  <L,1
+    <L,2
+      <U4 101>
+      <L,3
+        <A 'LOT001'>
+        <A 'RCP-OX-01'>
+        <U4 1001>
+      >
+    >
+  >
+>.
+08:00:07.012 [Session=1] [System Bytes=10006] SEND S6F12
+<B 0>.
+08:00:10.000 [Session=1] [System Bytes=10007] RECV S6F3 W
+<L,3
+  <U4 3>
+  <U4 2101>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT001'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-A'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W01'>
+        >
+      >
+    >
+  >
+>.
+08:00:10.012 [Session=1] [System Bytes=10007] SEND S6F4
+<B 0>.
+08:00:11.000 [Session=1] [System Bytes=10008] RECV S6F3 W
+<L,3
+  <U4 4>
+  <U4 1001>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT001'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-A'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W01'>
+        >
+      >
+    >
+  >
+>.
+08:00:11.012 [Session=1] [System Bytes=10008] SEND S6F4
+<B 0>.
+08:00:29.000 [Session=1] [System Bytes=10009] RECV S6F3 W
+<L,3
+  <U4 5>
+  <U4 1002>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT001'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-A'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W01'>
+        >
+      >
+    >
+  >
+>.
+08:00:29.012 [Session=1] [System Bytes=10009] SEND S6F4
+<B 0>.
+08:00:30.000 [Session=1] [System Bytes=10010] RECV S6F3 W
+<L,3
+  <U4 6>
+  <U4 2102>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT001'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-A'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W01'>
+        >
+      >
+    >
+  >
+>.
+08:00:30.012 [Session=1] [System Bytes=10010] SEND S6F4
+<B 0>.
+08:00:33.000 [Session=1] [System Bytes=10011] RECV S6F3 W
+<L,3
+  <U4 7>
+  <U4 2101>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT001'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-A'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W02'>
+        >
+      >
+    >
+  >
+>.
+08:00:33.012 [Session=1] [System Bytes=10011] SEND S6F4
+<B 0>.
+08:00:34.000 [Session=1] [System Bytes=10012] RECV S6F3 W
+<L,3
+  <U4 8>
+  <U4 1001>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT001'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-A'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W02'>
+        >
+      >
+    >
+  >
+>.
+08:00:34.012 [Session=1] [System Bytes=10012] SEND S6F4
+<B 0>.
+08:00:52.000 [Session=1] [System Bytes=10013] RECV S6F3 W
+<L,3
+  <U4 9>
+  <U4 1002>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT001'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-A'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W02'>
+        >
+      >
+    >
+  >
+>.
+08:00:52.012 [Session=1] [System Bytes=10013] SEND S6F4
+<B 0>.
+08:00:53.000 [Session=1] [System Bytes=10014] RECV S6F3 W
+<L,3
+  <U4 10>
+  <U4 2102>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT001'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-A'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W02'>
+        >
+      >
+    >
+  >
+>.
+08:00:53.012 [Session=1] [System Bytes=10014] SEND S6F4
+<B 0>.
+08:00:56.000 [Session=1] [System Bytes=10015] RECV S6F11 W
+<L,3
+  <U4 11>
+  <U4 1002>
+  <L,1
+    <L,2
+      <U4 101>
+      <L,3
+        <A 'LOT001'>
+        <A 'RCP-OX-01'>
+        <U4 0>
+      >
+    >
+  >
+>.
+08:00:56.012 [Session=1] [System Bytes=10015] SEND S6F12
+<B 0>.
+08:01:26.000 [Session=1] [System Bytes=10016] SEND S2F41 W
+<L,2
+  <A 'PP-SELECT'>
+  <L,2
+    <L,2
+      <A 'LOTID'>
+      <A 'LOT002'>
+    >
+    <L,2
+      <A 'PPID'>
+      <A 'RCP-OX-02'>
+    >
+  >
+>.
+08:01:26.016 [Session=1] [System Bytes=10016] RECV S2F42
+<L,2
+  <B 0>
+  <L,0
+  >
+>.
+08:01:27.000 [Session=1] [System Bytes=10017] RECV S6F11 W
+<L,3
+  <U4 12>
+  <U4 1101>
+  <L,1
+    <L,2
+      <U4 101>
+      <L,3
+        <A 'LOT002'>
+        <A 'RCP-OX-02'>
+        <U4 0>
+      >
+    >
+  >
+>.
+08:01:27.012 [Session=1] [System Bytes=10017] SEND S6F12
+<B 0>.
+08:01:29.000 [Session=1] [System Bytes=10018] SEND S2F41 W
+<L,2
+  <A 'START'>
+  <L,2
+    <L,2
+      <A 'LOTID'>
+      <A 'LOT002'>
+    >
+    <L,2
+      <A 'PPID'>
+      <A 'RCP-OX-02'>
+    >
+  >
+>.
+08:01:29.028 [Session=1] [System Bytes=10018] RECV S2F42
+<L,2
+  <B 0>
+  <L,0
+  >
+>.
+08:01:30.000 [Session=1] [System Bytes=10019] RECV S6F11 W
+<L,3
+  <U4 13>
+  <U4 1001>
+  <L,1
+    <L,2
+      <U4 101>
+      <L,3
+        <A 'LOT002'>
+        <A 'RCP-OX-02'>
+        <U4 1001>
+      >
+    >
+  >
+>.
+08:01:30.012 [Session=1] [System Bytes=10019] SEND S6F12
+<B 0>.
+08:01:33.000 [Session=1] [System Bytes=10020] RECV S6F3 W
+<L,3
+  <U4 14>
+  <U4 2101>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT002'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-B'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W01'>
+        >
+      >
+    >
+  >
+>.
+08:01:33.012 [Session=1] [System Bytes=10020] SEND S6F4
+<B 0>.
+08:01:34.000 [Session=1] [System Bytes=10021] RECV S6F3 W
+<L,3
+  <U4 15>
+  <U4 1001>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT002'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-B'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W01'>
+        >
+      >
+    >
+  >
+>.
+08:01:34.012 [Session=1] [System Bytes=10021] SEND S6F4
+<B 0>.
+08:01:52.000 [Session=1] [System Bytes=10022] RECV S6F3 W
+<L,3
+  <U4 16>
+  <U4 1002>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT002'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-B'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W01'>
+        >
+      >
+    >
+  >
+>.
+08:01:52.012 [Session=1] [System Bytes=10022] SEND S6F4
+<B 0>.
+08:01:53.000 [Session=1] [System Bytes=10023] RECV S6F3 W
+<L,3
+  <U4 17>
+  <U4 2102>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT002'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-B'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W01'>
+        >
+      >
+    >
+  >
+>.
+08:01:53.012 [Session=1] [System Bytes=10023] SEND S6F4
+<B 0>.
+08:01:56.000 [Session=1] [System Bytes=10024] RECV S6F3 W
+<L,3
+  <U4 18>
+  <U4 2101>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT002'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-B'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W02'>
+        >
+      >
+    >
+  >
+>.
+08:01:56.012 [Session=1] [System Bytes=10024] SEND S6F4
+<B 0>.
+08:01:57.000 [Session=1] [System Bytes=10025] RECV S6F3 W
+<L,3
+  <U4 19>
+  <U4 1001>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT002'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-B'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W02'>
+        >
+      >
+    >
+  >
+>.
+08:01:57.012 [Session=1] [System Bytes=10025] SEND S6F4
+<B 0>.
+08:02:05.000 [Session=1] [System Bytes=10026] RECV S5F1 W
+<L,3
+  <B 133>
+  <U4 501>
+  <A 'CH-B PRESSURE HIGH SET'>
+>.
+08:02:05.012 [Session=1] [System Bytes=10026] SEND S5F2
+<B 0>.
+08:02:06.000 [Session=1] [System Bytes=10027] SEND S2F41 W
+<L,2
+  <A 'PAUSE'>
+  <L,2
+    <L,2
+      <A 'LOTID'>
+      <A 'LOT002'>
+    >
+    <L,2
+      <A 'PPID'>
+      <A 'RCP-OX-02'>
+    >
+  >
+>.
+08:02:06.016 [Session=1] [System Bytes=10027] RECV S2F42
+<L,2
+  <B 0>
+  <L,0
+  >
+>.
+08:02:07.000 [Session=1] [System Bytes=10028] RECV S6F11 W
+<L,3
+  <U4 20>
+  <U4 1201>
+  <L,1
+    <L,2
+      <U4 101>
+      <L,3
+        <A 'LOT002'>
+        <A 'RCP-OX-02'>
+        <U4 3101>
+      >
+    >
+  >
+>.
+08:02:07.012 [Session=1] [System Bytes=10028] SEND S6F12
+<B 0>.
+08:02:27.000 [Session=1] [System Bytes=10029] RECV S5F1 W
+<L,3
+  <B 5>
+  <U4 501>
+  <A 'CH-B PRESSURE HIGH CLEAR'>
+>.
+08:02:27.012 [Session=1] [System Bytes=10029] SEND S5F2
+<B 0>.
+08:02:29.000 [Session=1] [System Bytes=10030] SEND S2F41 W
+<L,2
+  <A 'RESUME'>
+  <L,2
+    <L,2
+      <A 'LOTID'>
+      <A 'LOT002'>
+    >
+    <L,2
+      <A 'PPID'>
+      <A 'RCP-OX-02'>
+    >
+  >
+>.
+08:02:29.016 [Session=1] [System Bytes=10030] RECV S2F42
+<L,2
+  <B 0>
+  <L,0
+  >
+>.
+08:02:30.000 [Session=1] [System Bytes=10031] RECV S6F11 W
+<L,3
+  <U4 21>
+  <U4 1202>
+  <L,1
+    <L,2
+      <U4 101>
+      <L,3
+        <A 'LOT002'>
+        <A 'RCP-OX-02'>
+        <U4 3102>
+      >
+    >
+  >
+>.
+08:02:30.012 [Session=1] [System Bytes=10031] SEND S6F12
+<B 0>.
+08:02:48.000 [Session=1] [System Bytes=10032] RECV S6F3 W
+<L,3
+  <U4 22>
+  <U4 1002>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT002'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-B'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W02'>
+        >
+      >
+    >
+  >
+>.
+08:02:48.012 [Session=1] [System Bytes=10032] SEND S6F4
+<B 0>.
+08:02:49.000 [Session=1] [System Bytes=10033] RECV S6F3 W
+<L,3
+  <U4 23>
+  <U4 2102>
+  <L,1
+    <L,2
+      <U4 201>
+      <L,3
+        <L,2
+          <U4 1>
+          <A 'LOT002'>
+        >
+        <L,2
+          <U4 2>
+          <A 'CH-B'>
+        >
+        <L,2
+          <U4 3>
+          <A 'W02'>
+        >
+      >
+    >
+  >
+>.
+08:02:49.012 [Session=1] [System Bytes=10033] SEND S6F4
+<B 0>.
+08:02:52.000 [Session=1] [System Bytes=10034] RECV S6F11 W
+<L,3
+  <U4 24>
+  <U4 1002>
+  <L,1
+    <L,2
+      <U4 101>
+      <L,3
+        <A 'LOT002'>
+        <A 'RCP-OX-02'>
+        <U4 0>
+      >
+    >
+  >
+>.
+08:02:52.012 [Session=1] [System Bytes=10034] SEND S6F12
+<B 0>.
+08:02:55.000 [Session=1] [System Bytes=10035] SEND S1F1 W
+08:02:55.012 [Session=1] [System Bytes=10035] RECV S1F2
+<L,2
+  <A 'SIM-ETCH-01'>
+  <A 'DEMO-1.0'>
+>.

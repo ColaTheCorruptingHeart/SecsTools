@@ -2,7 +2,11 @@
   <div class="flex flex-col flex-1 min-h-0 min-w-0 gap-1">
     <div ref="root" class="relative flex flex-1 min-h-0">
       <aside v-show="logVisible || leftVisible" class="side" aria-label="文件与规则面板"
+        :data-file-drop="leftVisible && selected === 'rules' ? 'rules' : undefined"
         :style="{ width: sizes.left + 'px' }">
+        <div v-if="dropTarget === 'rules'" class="drop-overlay">
+          <span>松开以导入规则 <small>单个 .json 文件</small></span>
+        </div>
         <div v-if="!leftVisible" class="rail">
           <button v-for="tab in tabs" :key="tab.id" type="button" :aria-label="'展开' + tab.label"
             :title="'展开' + tab.label" @click="openTab(tab.id)">
@@ -47,7 +51,12 @@
 
       <div v-show="logVisible" class="order-1 flex flex-col flex-1 min-w-0 min-h-0"
         :style="{ marginLeft: leftVisible ? 0 : railGap + 'px', marginRight: rightVisible ? 0 : railGap + 'px' }">
-        <div class="flex-1 overflow-auto min-h-0" data-testid="log-pane"><slot /></div>
+        <div class="relative flex-1 min-h-0" data-file-drop="logs">
+          <div class="h-full overflow-auto" data-testid="log-pane"><slot /></div>
+          <div v-if="dropTarget === 'logs'" class="drop-overlay">
+            <span>松开以导入日志 <small>一个或多个 .log、.txt 文件</small></span>
+          </div>
+        </div>
         <div v-if="expanded && !dock.maximized" class="splitter horizontal" :style="{ height: gutter + 'px' }"
           tabindex="0" role="separator" aria-orientation="horizontal" aria-label="分析面板高度"
           :aria-valuemin="minimum.bottom" :aria-valuemax="max.bottom" :aria-valuenow="sizes.bottom"
@@ -83,6 +92,7 @@ import { reactive, ref, watch } from 'vue'
 import { DArrowLeft, FolderOpened, Operation, Timer, RefreshLeft } from '@element-plus/icons-vue'
 import { useWorkspaceLayout } from '../useWorkspaceLayout'
 
+defineProps<{ dropTarget?: 'logs' | 'rules' }>()
 const root = ref<HTMLElement>()
 const sides = ['left', 'right'] as const
 const { narrow, leftVisible, rightVisible, logVisible, expanded, sizes, minimum, max, gutter, railGap, show, collapse, reset,
@@ -108,6 +118,29 @@ defineExpose({ show })
 </script>
 
 <style scoped>
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  border: 2px dashed var(--el-color-primary);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--el-color-primary-light-9) 80%, transparent);
+}
+.drop-overlay span {
+  padding: 12px 18px;
+  border: 1px solid var(--el-color-primary-light-5);
+  border-radius: 8px;
+  background: var(--el-bg-color);
+  box-shadow: var(--el-box-shadow-light);
+  color: var(--el-color-primary);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+.drop-overlay small { display: block; margin-top: 4px; font-weight: 400; color: var(--el-text-color-regular); }
 .side {
   position: relative;
   flex: none;

@@ -5,12 +5,12 @@
     class="relative h-full flex flex-col gap-4"
     v-loading="loading"
     :element-loading-text="loadingText"
-    @dragenter="handlePageDragEnter"
-    @dragover="handlePageDragOver"
-    @dragleave="handlePageDragLeave"
-    @drop="handlePageDrop"
+    @dragenter.capture="handleFileDrag"
+    @dragover.capture="handleFileDrag"
+    @dragleave.capture="handleDragLeave"
+    @drop.capture="handleFileDrop"
   >
-    <WorkspaceLayout ref="workspace" @reveal="viewRef?.requestMeasure()">
+    <WorkspaceLayout ref="workspace" :drop-target="dropTarget" @reveal="viewRef?.requestMeasure()">
       <template #files>
         <el-scrollbar class="text-xs">
           <h3 class="px-3 py-2 text-fg-muted border-b border-border">按文件名合并 · {{ files.length }} 个文件</h3>
@@ -24,21 +24,13 @@
       </template>
       <template #bottom="{ dock }">
         <AnalysisDock v-model:expanded="dock.expanded" v-model:maximized="dock.maximized"
-          :visible-events="businessFilteredTimelineData" :files="files"
-          :transactions="transactions" :diagnostics="diagnostics" :request="createParseWorkerRequest" :doc="logContent ? viewRef?.state.doc : undefined" :search="search" :file="currentFile"
-          :block="findHoveredMessageBlock(cursorLine)" :blocks="logMessageBlocks" :events="timelineData"
-          :names="sourceNames" :find-block="findHoveredMessageBlock" @jump="jumpToLine" @reveal="workspace?.show('log')">
-          <template #bookmarks="{ jump }">
-            <AnalysisBookmarks v-model:filters="filters" :search="search" :start="rangeStartBlock" :end="rangeEndBlock"
-              :content="logContent" @range="restoreRange" @jump="jump" />
-          </template>
-        </AnalysisDock>
+          :doc="logContent ? viewRef?.state.doc : undefined" :search="search"
+          :find-block="findHoveredMessageBlock" @reveal="workspace?.show('log')" />
       </template>
       <template #status>
         <span>{{ files.length }} 文件</span>
         <span>{{ logMessageBlocks.length }} 报文</span>
         <span>{{ businessFilteredTimelineData.length }} 事件 · {{ visibleMessages }} 条命中报文</span>
-        <span>{{ diagnostics.length }} 诊断</span>
         <span v-if="currentFile" class="ml-auto truncate" :title="currentFile.name">
           {{ currentFile.name }} · 原行 {{ cursorLine - currentFile.startLine + 1 }} · 合并行 {{ cursorLine }}
         </span>
@@ -122,6 +114,8 @@
           :visible-count="businessFilteredTimelineData.length"
           :selected-item-keys="selectedTimelineItemKeys"
           v-model:filters="filters"
+          v-model:presets="filterPresets"
+          :focus-rules="focusRules"
           :events="timelineData"
           :source-names="sourceNames"
           :export-count="exportCount"
@@ -200,15 +194,9 @@
       </button>
     </div>
 
-    <div v-if="isDraggingLogFiles" class="log-drop-overlay">
-      <div class="log-drop-overlay__panel">
-        松开以导入日志文件
-      </div>
-    </div>
-
     <CeidImportDialog
       v-model="importDialogVisible"
-      :dictionary-name="ceidExtractors.find(source => source.id === dictionary)?.name ?? 'Public'"
+      :dictionary-name="ceidExtractors.find(source => source.id === importDictionary)?.name ?? 'Public'"
       :import-text="importText"
       @update:importText="importText = $event"
       @confirm="confirmImport"
@@ -271,7 +259,6 @@
 
 <script setup lang="ts">
 import { ref, shallowRef, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import AnalysisBookmarks from './log-timeline/components/AnalysisBookmarks.vue'
 import AnalysisDock from './log-timeline/components/AnalysisDock.vue'
 import WorkspaceLayout from './log-timeline/components/WorkspaceLayout.vue'
 import { useRouter } from 'vue-router'
@@ -280,15 +267,14 @@ import { Bottom, CopyDocument, DArrowLeft, DArrowRight, Delete, DocumentCopy, Do
 import { EditorView, lineNumbers, Decoration } from '@codemirror/view'
 import { Compartment, EditorState, Range, Text } from '@codemirror/state'
 import JSZip from 'jszip'
-import { emptyFilters, filterEvents } from './log-timeline/filters'
-import { indexDictionaries, legacyExtractors, parsePath, readRuleConfig } from './log-timeline/rules'
+import { emptyFilters, filterEvents, type FilterPreset } from './log-timeline/filters'
+import { ALL_DICTIONARIES, indexDictionaries, legacyExtractors, parsePath, readRuleConfig, type DictionaryView } from './log-timeline/rules'
 import { LOG_TIMELINE_LIMITS } from './log-timeline/config'
 import { buildCommandFileBaseName, buildExportedMatchedBlocks, buildUniqueFileName } from './log-timeline/exporters'
 import { readAndMergeLogFiles, sourceAt, type LogFileSource } from './log-timeline/files'
 import { buildLogDocument } from './log-timeline/logDocument'
 import { collectBatch } from './log-timeline/workerBatches'
 import { fileBoundaries } from './log-timeline/fileBoundaries'
-import type { TimelineParseDiagnostic } from './log-timeline/types'
 import { splitLogLines } from './log-timeline/parser'
 import { buildRangeMarkerTimeline } from './log-timeline/rangeMarkers'
 import {
@@ -344,7 +330,8 @@ const ceidExtractors = ref(legacyExtractors())
 const customCeidDialogVisible = ref(false)
 
 const rulesList = ref<RuleItem[]>([])
-const dictionary = ref('')
+const dictionary = ref<DictionaryView>(ALL_DICTIONARIES)
+const importDictionary = computed(() => dictionary.value === ALL_DICTIONARIES ? '' : dictionary.value)
 const sxfyList = ref<SxFyRuleItem[]>([
   { id: 'default-s2f41', s: 2, f: 41, keyPos: '[0][0]', color: '#f97316', enabled: true, desc: 'RCMD' },
   { id: 'default-s7f20', s: 7, f: 20, keyPos: '', color: '#8b5cf6', enabled: true, desc: 'RecipeList' }
@@ -370,15 +357,13 @@ const defaultDocumentTitle = document.title
 const timelineData = shallowRef<TimelineItem[]>([])
 const logMessageBlocks = shallowRef<LogMessageBlock[]>([])
 const files = shallowRef<LogFileSource[]>([])
-const transactions = shallowRef<Record<number, import('./log-timeline/transactions').Transaction>>({})
-const diagnostics = shallowRef<TimelineParseDiagnostic[]>([])
 const cursorLine = ref(1)
 const currentFile = computed(() => sourceAt(files.value, cursorLine.value))
 const editorTotalLines = ref(1)
 const scrollInfo = ref({ bottomOffset: 0 })
 const recordedDiffLeftText = ref('')
 const recordedDiffRightText = ref('')
-const isDraggingLogFiles = ref(false)
+const dropTarget = ref<'logs' | 'rules'>()
 const exportKeepTimeLine = ref(true)
 const exportSelectedOnly = ref(false)
 const selectedTimelineItemKeys = ref<string[]>([])
@@ -455,13 +440,12 @@ const resetRangeExportState = () => {
 const viewRef = shallowRef<EditorView>()
 const timelinePanelRef = ref<InstanceType<typeof TimelinePanel> | null>(null)
 let hoveredMessageBlockKey = ''
-let logFileDragDepth = 0
 let flashBlockTimer: number | undefined
 
 let cancelAnalysis: (() => void) | undefined
 const runLogTimelineWorker = (request: LogTimelineWorkerRequest) => {
   return new Promise<LogTimelineAnalysisResult>((resolve, reject) => {
-    const result: LogTimelineAnalysisResult = { blocks: [], timeline: [], diagnostics: [], transactions: {}, messageCount: 0 }
+    const result: LogTimelineAnalysisResult = { blocks: [], timeline: [] }
     const worker = new Worker(new URL('./logTimeline.worker.ts', import.meta.url), { type: 'module' })
 
     const cleanup = () => {
@@ -481,7 +465,7 @@ const runLogTimelineWorker = (request: LogTimelineWorkerRequest) => {
       if (data.type === 'batch') {
         collectBatch(result, data)
         if (data.total > 10000) {
-          const done = Math.max(result.blocks.length, result.timeline.length, result.diagnostics.length)
+          const done = Math.max(result.blocks.length, result.timeline.length)
           loadingText.value = '正在整理分析结果 · ' + Math.floor(100 * done / data.total) + '%'
         }
         return
@@ -542,6 +526,8 @@ const getMarkerColor = ({ type, ruleId, sxFy, ceid, dictionaryId }: TimelineItem
 }
 
 const filters = ref(emptyFilters())
+const filterPresets = ref<FilterPreset[]>([])
+const focusRules = computed(() => ({ sources: ceidExtractors.value, dictionary: rulesList.value, rules: sxfyList.value }))
 const sourceNames = computed(() => {
   const names = new Map<string, string>()
   for (const rule of ceidExtractors.value) {
@@ -1183,12 +1169,6 @@ const markContextMenuBlockAsRangeEnd = () => {
   ElMessage.success('已标记区间结束点')
 }
 
-function restoreRange(start: LogMessageBlock, end: LogMessageBlock) {
-  rangeStartBlock.value = start
-  rangeEndBlock.value = end
-  updateRangeMarkHighlights()
-}
-
 const clearRangeMarkers = (showMessage = false) => {
   rangeStartBlock.value = null
   rangeEndBlock.value = null
@@ -1347,8 +1327,6 @@ const handleWindowKeydown = (event: KeyboardEvent) => {
 watch(logContent, content => {
   resetMessageBlocks()
   cursorLine.value = 1
-  transactions.value = {}
-  diagnostics.value = []
   if (!content) files.value = []
 })
 
@@ -1389,7 +1367,7 @@ const parseImportText = (text: string) => {
       const existing = newRules.get(ceid)
       if (!existing) {
         newRules.set(ceid, {
-          dictionaryId: dictionary.value || undefined,
+          dictionaryId: importDictionary.value || undefined,
           ceid,
           desc,
           color: getRandomDistinctColor(),
@@ -1406,7 +1384,7 @@ const parseImportText = (text: string) => {
 const confirmImport = () => {
   const newRules = parseImportText(importText.value)
   if (!newRules.size) return ElMessage.warning('请按每行 CEID=描述 的格式输入事件')
-  const current = new Map(rulesList.value.filter(rule => (rule.dictionaryId ?? '') === dictionary.value)
+  const current = new Map(rulesList.value.filter(rule => (rule.dictionaryId ?? '') === importDictionary.value)
     .map(rule => [rule.ceid, rule]))
   let added = 0
   newRules.forEach(nr => {
@@ -1587,7 +1565,9 @@ const exportMarkedRangeLogs = async () => {
 const saveSources = (sources: CeidExtractor[], rules: RuleItem[]) => {
   ceidExtractors.value = sources
   rulesList.value = rules
-  if (!sources.some(source => source.id === dictionary.value)) dictionary.value = ''
+  if (dictionary.value !== ALL_DICTIONARIES && dictionary.value && !sources.some(source => source.id === dictionary.value)) {
+    dictionary.value = ALL_DICTIONARIES
+  }
   applyRulesAndParse()
 }
 
@@ -1890,11 +1870,6 @@ const hasDraggedFiles = (event: DragEvent) => {
   return Array.from(event.dataTransfer?.types || []).includes('Files')
 }
 
-const resetDragImportState = () => {
-  logFileDragDepth = 0
-  isDraggingLogFiles.value = false
-}
-
 const resetLogImportState = () => {
   filters.value = emptyFilters()
   parseRequestVersion += 1
@@ -1967,57 +1942,46 @@ const importLogFiles = (incoming: File[]) => {
   }, 50)
 }
 
-const handlePageDragEnter = (event: DragEvent) => {
-  if (!hasDraggedFiles(event)) {
-    return
-  }
-
-  event.preventDefault()
-  closeMessageBlockContextMenu()
-  logFileDragDepth += 1
-  isDraggingLogFiles.value = true
+function fileTarget(target: EventTarget | null) {
+  if (loading.value || !(target instanceof Element) || !pageRoot.value?.contains(target)) return
+  const zone = target.closest<HTMLElement>('[data-file-drop]')?.dataset.fileDrop
+  return zone === 'logs' || zone === 'rules' ? zone : undefined
 }
 
-const handlePageDragOver = (event: DragEvent) => {
-  if (!hasDraggedFiles(event)) {
-    return
-  }
-
+// 捕获文件拖放，避免编辑器或浏览器先处理文件。文本拖选仍由编辑器处理。
+function handleFileDrag(event: DragEvent) {
+  if (!hasDraggedFiles(event)) return
   event.preventDefault()
-
-  if (event.dataTransfer) {
-    event.dataTransfer.dropEffect = loading.value ? 'none' : 'copy'
-  }
+  event.stopPropagation()
+  if (event.type === 'dragenter') closeMessageBlockContextMenu()
+  dropTarget.value = fileTarget(event.target)
+  if (event.dataTransfer) event.dataTransfer.dropEffect = dropTarget.value ? 'copy' : 'none'
 }
 
-const handlePageDragLeave = (event: DragEvent) => {
-  if (!hasDraggedFiles(event)) {
-    return
-  }
-
-  event.preventDefault()
-  logFileDragDepth = Math.max(0, logFileDragDepth - 1)
-
-  if (logFileDragDepth === 0) {
-    isDraggingLogFiles.value = false
-  }
+function handleDragLeave(event: DragEvent) {
+  if (dropTarget.value) dropTarget.value = fileTarget(event.relatedTarget)
 }
 
-const handlePageDrop = (event: DragEvent) => {
-  if (!hasDraggedFiles(event)) {
-    return
-  }
-
+function handleFileDrop(event: DragEvent) {
+  dropTarget.value = undefined
+  if (!hasDraggedFiles(event)) return
   event.preventDefault()
-  resetDragImportState()
-
-  const files = Array.from(event.dataTransfer?.files || [])
-  if (!files.length) {
-    ElMessage.warning('未检测到可导入的日志文件')
-    return
+  event.stopPropagation()
+  const target = fileTarget(event.target)
+  const incoming = Array.from(event.dataTransfer?.files ?? [])
+  if (!target || !incoming.length) return
+  if (target === 'rules') {
+    const file = incoming[0]!
+    if (incoming.length !== 1 || !/\.json$/i.test(file.name)) {
+      ElMessage.warning('请在规则区拖入单个 .json 规则文件')
+      return
+    }
+    void importRuleFile(file)
+  } else if (incoming.every(file => /\.(log|txt)$/i.test(file.name))) {
+    importLogFiles(incoming)
+  } else {
+    ElMessage.warning('日志区仅支持 .log 和 .txt 文件，规则 JSON 请拖入左侧规则区')
   }
-
-  importLogFiles(files)
 }
 
 const applyPagePadding = () => {
@@ -2082,24 +2046,35 @@ const triggerJsonImport = () => {
   jsonFileInput.value?.click()
 }
 
-const onJsonFileSelected = async (e: Event) => {
-  const file = (e.target as HTMLInputElement).files?.[0]
-  if (!file) return
+function onJsonFileSelected(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) void importRuleFile(file)
+}
+
+let ruleImportVersion = 0
+async function importRuleFile(file: File) {
+  if (loading.value) return
+  const version = parseRequestVersion
+  const request = ++ruleImportVersion
   try {
     const text = await file.text()
+    if (version !== parseRequestVersion || request !== ruleImportVersion) return
     const data = readRuleConfig(JSON.parse(text))
     filters.value = emptyFilters()
     selectedTimelineItemKeys.value = []
     ceidExtractors.value = data.ceidExtractors
-    dictionary.value = ''
+    dictionary.value = ALL_DICTIONARIES
     rulesList.value = data.ceidRules
     sxfyList.value = data.sxfyRules
     ElMessage.success('配置导入成功')
     if (logContent.value) applyRulesAndParse()
   } catch (err: unknown) {
-    ElMessage.error('读取配置文件失败: ' + getErrorMessage(err))
+    if (version === parseRequestVersion && request === ruleImportVersion) {
+      ElMessage.error('读取配置文件失败: ' + getErrorMessage(err))
+    }
   }
-  if (jsonFileInput.value) jsonFileInput.value.value = ''
 }
 
 const exportJsonConfig = async () => {
@@ -2176,7 +2151,7 @@ const clearAllData = () => {
     loading.value = false
     logDocument.value = null
     ceidExtractors.value = legacyExtractors()
-    dictionary.value = ''
+    dictionary.value = ALL_DICTIONARIES
     rulesList.value = []
     sxfyList.value = [
       { id: 'default-s2f41', s: 2, f: 41, keyPos: '[0][0]', color: '#f97316', enabled: true, desc: 'RCMD' },
@@ -2223,15 +2198,7 @@ const applyRulesAndParse = () => {
       }
 
       logMessageBlocks.value = response.blocks
-      transactions.value = response.transactions
-      diagnostics.value = response.diagnostics
       timelineData.value = response.timeline
-      const errorCount = response.diagnostics.filter(diagnostic => diagnostic.severity === 'error').length
-      if (response.diagnostics.length) {
-        ElMessage.warning(
-          `已分析 ${response.messageCount.toLocaleString()} 条消息，${response.diagnostics.length.toLocaleString()} 项 SML 诊断（${errorCount.toLocaleString()} 项错误）`
-        )
-      }
       const selected = selectedTimelineItemKeySet.value
       if (selected.size) {
         const retained: string[] = []
@@ -2259,14 +2226,13 @@ const applyRulesAndParse = () => {
   }, 0)
 }
 
-const jumpToLine = async (lineNumber: number, column = 1) => {
+const jumpToLine = async (lineNumber: number) => {
   workspace.value?.show('log')
   await nextTick()
   if (viewRef.value && lineNumber > 0) {
     const doc = viewRef.value.state.doc
     if (lineNumber <= doc.lines) {
-      const lineData = doc.line(lineNumber)
-      const anchor = Math.min(lineData.to, lineData.from + Math.max(0, column - 1))
+      const anchor = doc.line(lineNumber).from
       viewRef.value.dispatch({
         selection: { anchor },
         effects: EditorView.scrollIntoView(anchor, { y: 'center' })
@@ -2339,30 +2305,6 @@ const flashMessageBlockByLine = (lineNumber: number) => {
 }
 :deep(.cm-scroller::-webkit-scrollbar-corner) {
   background-color: transparent;
-}
-
-.log-drop-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 2500;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px dashed var(--el-color-primary);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--el-color-primary-light-9) 78%, transparent);
-  pointer-events: none;
-}
-
-.log-drop-overlay__panel {
-  padding: 14px 18px;
-  border: 1px solid var(--el-color-primary-light-5);
-  border-radius: 8px;
-  background: var(--el-bg-color);
-  color: var(--el-color-primary);
-  font-size: 14px;
-  font-weight: 600;
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
 }
 
 .log-range-export-button {

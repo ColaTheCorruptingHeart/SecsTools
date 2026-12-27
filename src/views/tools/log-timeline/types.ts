@@ -1,7 +1,6 @@
 import type { LogMessageBlock } from '../secs-log/types'
 
 export type { LogMessageBlock } from '../secs-log/types'
-import type { SmlDiagnosticCode } from '../secs-log/sml'
 
 export type CeidMatchMode = 'S6F11' | 'S6F3' | 'CUSTOM'
 
@@ -57,21 +56,8 @@ export interface TimelineItem {
   rangeMarkers?: RangeMarkerKind[]
 }
 
-export interface TimelineParseDiagnostic {
-  blockStartLine: number
-  line: number
-  column: number
-  sfName: string
-  code: SmlDiagnosticCode
-  severity: 'warning' | 'error'
-  message: string
-}
-
 export interface LogTimelineAnalysisResult {
-  transactions: Record<number, import('./transactions').Transaction>
   timeline: TimelineItem[]
-  diagnostics: TimelineParseDiagnostic[]
-  messageCount: number
   blocks: LogMessageBlock[]
 }
 
@@ -84,7 +70,7 @@ export interface LogTimelineWorkerRequest {
 }
 
 export type LogTimelineWorkerResponse =
-  | ({ type: 'batch'; total: number } & Omit<LogTimelineAnalysisResult, 'messageCount'>)
+  | ({ type: 'batch'; total: number } & LogTimelineAnalysisResult)
   | { type: 'success' }
   | { type: 'error'; error: string }
 

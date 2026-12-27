@@ -11,8 +11,7 @@ it.each([
   ['CUSTOM', [1, 24, 36, 38], 4]
 ] as const)('preserves legacy %s matches and export groups', (mode, lines, count) => {
   const result = analyzeLogTimelineDetailed(log, config.ceidRules, config.sxfyRules, mode, config.customCeidRule)
-  expect(result.messageCount).toBe(6)
-  expect(result.diagnostics).toEqual([])
+  expect(result.blocks).toHaveLength(6)
   expect(result.timeline.map(item => item.line)).toEqual(lines)
   expect(buildExportedMatchedBlocks(log, result.timeline, true)).toHaveLength(count)
 })

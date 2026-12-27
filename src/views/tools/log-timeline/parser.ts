@@ -1,7 +1,6 @@
 import type { CeidMatchMode, RuleItem, SxFyRuleItem, TimelineItem } from './types'
 import type { SecsLogDialect as LogDialect } from '../secs-log/types'
 import type { CeidExtractor, CeidMatchRule } from './types'
-import { pairMessages } from './transactions'
 import { indexDictionaries, legacyExtractors, parsePath } from './rules'
 import {
   matchHeaderLine,
@@ -57,7 +56,6 @@ export function analyzeLogTimelineDetailed(
   }
   const paths = new Map(sxfyList.filter(rule => rule.enabled !== false && rule.keyPos)
     .map(rule => [rule.id, parsePath(rule.keyPos!)]))
-  const diagnostics: import('./types').TimelineParseDiagnostic[] = []
   const lines = splitLogLines(logContent)
   // 文件边界断开未结束的报文和独立时间头，保留合并后的全局索引。
   const blocks = files && files.length > 1 ? files.flatMap(file => {
@@ -110,17 +108,6 @@ export function analyzeLogTimelineDetailed(
     const activeSources = sources.get(sfName)
     if (!valueSxFyRules.length && !activeSources) return
     const parsed = parseSmlTree(lines.slice(block.startLine - 1, block.endLine).join('\n'))
-    parsed.diagnostics.forEach(diagnostic => {
-      diagnostics.push({
-        blockStartLine: block.startLine,
-        line: block.startLine + diagnostic.line - 1,
-        column: diagnostic.column,
-        sfName,
-        code: diagnostic.code,
-        severity: diagnostic.severity,
-        message: diagnostic.message
-      })
-    })
     if (!summarizeSmlDiagnostics(parsed).isUsable) return
     if (activeSources) {
       const seen = new Map<string, TimelineItem>()
@@ -157,8 +144,7 @@ export function analyzeLogTimelineDetailed(
     })
   })
 
-  const transactions = pairMessages(lines, blocks, files?.map(file => file.startLine))
-  return { timeline, diagnostics, blocks, messageCount: blocks.length, transactions }
+  return { timeline, blocks }
 }
 
 export function analyzeLogTimeline(

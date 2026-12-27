@@ -79,6 +79,8 @@ test('keeps selections after a filter removes their events', async ({ page }) =>
 })
 
 async function facet(page: Page, field: string, ...values: string[]) {
+  const toggle = page.getByRole('button', { name: '高级筛选' })
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
   await page.getByTestId('facet-' + field).locator('.el-select__wrapper').click()
   for (const value of values) {
     await page.locator('.timeline-facet-' + field + ':visible').getByText(value, { exact: true }).click({ timeout: 4000 })
@@ -86,6 +88,97 @@ async function facet(page: Page, field: string, ...values: string[]) {
   await page.getByTestId('event-count').click()
   await expect(page.locator('.timeline-facet-' + field)).toBeHidden()
 }
+
+test('combines SxFy rules and CEID sources, scopes keys and reuses presets', async ({ page }, info) => {
+  const events = await loadMixedLog(page)
+  const open = page.getByRole('button', { name: /^关注事件/ })
+  const picker = page.getByRole('dialog', { name: '关注事件' })
+  await open.click()
+  await picker.getByRole('checkbox', { name: /S2F41 RCMD/ }).locator('..').click()
+  await picker.getByRole('checkbox', { name: '1001 · LotStart', exact: true }).locator('..').click()
+  await expect(events).toHaveCount(3)
+  await expect(events).toHaveText([/LotStart/, /LotStart/, /START/])
+  await page.screenshot({ path: info.outputPath('focus.png') })
+  await picker.getByRole('button', { name: /限定关键值 S2F41/ }).click()
+  await picker.getByRole('checkbox', { name: /START/ }).locator('..').click()
+  await picker.getByText('返回').click()
+  await expect(events).toHaveCount(3)
+  await picker.getByRole('button', { name: '按来源' }).click()
+  await picker.getByRole('checkbox', { name: /1001 LotStart S6F3/ }).locator('..').click()
+  await expect(events).toHaveCount(2)
+  await picker.getByLabel('搜索关注事件').fill('EventReport')
+  await picker.getByRole('button', { name: '全选', exact: true }).first().click()
+  await expect(events).toHaveCount(4)
+  await expect(page.getByText('导出 3 条报文')).toBeVisible()
+  await picker.getByText('完成').click()
+  await facet(page, 'sxFy', 'S6F11')
+  await expect(events).toHaveText([/EventReport/, /LotStart/, /EventReport/])
+  await expect(page.getByText('导出 2 条报文')).toBeVisible()
+  await page.getByRole('button', { name: '预设', exact: true }).click()
+  await page.getByLabel('筛选预设名称').fill('关注测试')
+  await page.getByRole('button', { name: '保存当前' }).click()
+  await page.getByRole('button', { name: '重置筛选' }).click()
+  await expect(events).toHaveCount(6)
+  await page.getByRole('button', { name: '预设', exact: true }).click()
+  await page.getByTitle('关注测试').click()
+  await expect(events).toHaveCount(3)
+  await page.getByRole('button', { name: '查找' }).click()
+  await page.getByLabel('搜索范围').selectOption({ label: '当前筛选报文' })
+  await page.getByRole('searchbox', { name: '搜索日志' }).fill('LOT001')
+  await expect(page.getByTestId('search-count')).toHaveText('1 / 2')
+})
+
+test('filters by key value from the timeline context menu', async ({ page }) => {
+  const events = await loadMixedLog(page)
+  await events.filter({ hasText: 'RCMD: START' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '仅看相同关键值' }).click()
+  await expect(events).toHaveText([/RCMD: START/])
+})
+
+test('adds events from the context menu while paused and isolates the current rule', async ({ page }) => {
+  const events = await loadMixedLog(page)
+  await events.nth(1).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '仅看此项' }).click()
+  await expect(events).toHaveCount(1)
+  await page.getByRole('button', { name: '暂停关注' }).click()
+  await expect(events).toHaveCount(6)
+  await events.nth(3).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '加入关注' }).click()
+  await page.getByRole('button', { name: '恢复关注' }).click()
+  await expect(events).toHaveText([/LotStart/, /START/])
+})
+
+test('restores a rule-local key and a CEID across files without persisting log data', async ({ page }) => {
+  const events = await loadMixedLog(page)
+  await page.getByRole('button', { name: '关注事件' }).click()
+  const picker = page.getByRole('dialog', { name: '关注事件' })
+  await picker.getByRole('button', { name: /限定关键值 S2F41/ }).click()
+  await picker.getByRole('checkbox', { name: /START/ }).locator('..').click()
+  await picker.getByText('完成').click()
+  await picker.getByRole('checkbox', { name: /1001 LotStart S6F11/ }).locator('..').click()
+  await picker.getByText('完成').click()
+  await page.getByRole('button', { name: '预设', exact: true }).click()
+  await page.getByLabel('筛选预设名称').fill('开始生产')
+  await page.getByRole('button', { name: '保存当前' }).click()
+  await page.getByTestId('event-count').click()
+  await page.locator('input[accept=".log,.txt"]').setInputFiles({
+    name: 'actions.log', mimeType: 'text/plain',
+    buffer: Buffer.from([
+      '10:00:01 SEND S2F41 W', '<L,1 <A "START">>.',
+      '10:00:02 SEND S2F41 W', '<L,1 <A "STOP">>.',
+      '10:00:03 RECV S6F11 W', '<L,2 <U4 1> <U4 1001>>.'
+    ].join('\n'))
+  })
+  await expect(events).toHaveCount(4)
+  await page.getByRole('button', { name: '预设', exact: true }).click()
+  await page.getByTitle('开始生产').click()
+  await expect(events).toHaveText([/START/, /LotStart/])
+  await page.getByRole('button', { name: /移除关注 S2F41/ }).click()
+  await expect(events).toHaveText([/LotStart/])
+  await page.getByRole('button', { name: '预设', exact: true }).click()
+  await page.getByTitle('开始生产').click()
+  await expect(events).toHaveText([/START/, /LotStart/])
+})
 
 test('combines independent filters, scopes search and counts export blocks', async ({ page }, info) => {
   const events = await loadMixedLog(page)
@@ -120,6 +213,9 @@ test('uses navigation-only boundaries for excluded messages and supports mobile 
   await facet(page, 'sxFy', 'S6F3')
   await expect(page.locator('[data-timeline-item-type="RangeMarker"]')).toHaveCount(2)
   await expect(page.getByText('导出 1 条报文')).toBeVisible()
+  // 窄屏下成功提示会遮住查找按钮，鼠标停留在提示上会暂停它的消失计时。
+  await page.mouse.move(10, 300)
+  await expect(page.locator('.el-message--success')).toHaveCount(0)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('button', { name: '查找' }).click()
   await page.getByRole('searchbox').fill('LOT001')
