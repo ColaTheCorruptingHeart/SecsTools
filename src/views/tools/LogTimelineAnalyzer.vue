@@ -1,40 +1,57 @@
-﻿<template>
+<template>
   <div
     ref="pageRoot"
-    @keydown.capture="search.keydown"
+    @keydown.capture="handleSearchKey"
     class="relative h-full flex flex-col gap-4"
     v-loading="loading"
-    element-loading-text="正在解析日志文件，请稍候..."
-    @dragenter="handlePageDragEnter"
-    @dragover="handlePageDragOver"
-    @dragleave="handlePageDragLeave"
-    @drop="handlePageDrop"
+    :element-loading-text="loadingText"
+    @dragenter.capture="handleFileDrag"
+    @dragover.capture="handleFileDrag"
+    @dragleave.capture="handleDragLeave"
+    @drop.capture="handleFileDrop"
   >
-    <!-- Main Content -->
-    <div class="flex-1 flex flex-col lg:flex-row gap-2 min-h-0 overflow-y-auto lg:overflow-hidden custom-scrollbar">
-        <!-- Left: Rules -->
+    <WorkspaceLayout ref="workspace" :search-open="search.open.value" :drop-target="dropTarget" @reveal="viewRef?.requestMeasure()">
+      <template #files>
+        <el-scrollbar class="text-xs">
+          <h3 class="px-3 py-2 text-fg-muted border-b border-border">按文件名合并 · {{ files.length }} 个文件</h3>
+          <p v-if="!files.length" class="p-3 text-fg-muted">尚未加载日志</p>
+          <button v-for="(file, i) in files" :key="i" class="file-entry" :aria-current="currentFile === file"
+            :disabled="file.endLine < file.startLine" @click="jumpToLine(file.startLine)">
+            <strong class="block truncate" :title="file.name">{{ i + 1 }}. {{ file.name }}</strong>
+            选择顺序 {{ file.order }} · {{ file.endLine < file.startLine ? '空文件' : '合并行 ' + file.startLine + '–' + file.endLine }}
+          </button>
+        </el-scrollbar>
+      </template>
+      <template #bottom="{ dock }">
+        <AnalysisDock v-model:expanded="dock.expanded" v-model:maximized="dock.maximized"
+          :doc="logContent ? viewRef?.state.doc : undefined" :search="search"
+          :find-block="findHoveredMessageBlock" @reveal="workspace?.show('log')" />
+      </template>
+      <template #rules>
         <RulesPanel
-        :sources="ceidExtractors"
-        :rules-list="rulesList"
-        :sxfy-list="sxfyList"
-        :predefine-colors="predefineColors"
-        :has-log-content="Boolean(logContent)"
-        :export-loading="ruleExportHashing"
-        @openCeidImport="importDialogVisible = true"
-        @openCustomCeid="customCeidDialogVisible = true"
-        @openSxFyAdd="openSxFyDialog()"
-        @openSxFyEdit="openSxFyDialog($event)"
-        @removeRule="removeRule"
-        @removeSxFyRule="removeSxFyRule"
-        @triggerJsonImport="triggerJsonImport"
-        @exportJsonConfig="exportJsonConfig"
-        @rulesChanged="applyRulesAndParse"
-        @highlightChanged="updateHighlights"
+          v-model:dictionary="dictionary"
+          :sources="ceidExtractors"
+          :rules-list="rulesList"
+          :sxfy-list="sxfyList"
+          :predefine-colors="predefineColors"
+          :has-log-content="Boolean(logContent)"
+          :export-loading="ruleExportHashing"
+          @openCeidImport="importText = ''; importDialogVisible = true"
+          @openCustomCeid="customCeidDialogVisible = true"
+          @openSxFyAdd="openSxFyDialog()"
+          @openSxFyEdit="openSxFyDialog($event)"
+          @removeRule="removeRule"
+          @removeSxFyRule="removeSxFyRule"
+          @triggerJsonImport="triggerJsonImport"
+          @exportJsonConfig="exportJsonConfig"
+          @rulesChanged="applyRulesAndParse"
+          @highlightChanged="updateHighlights"
         />
         <input type="file" ref="jsonFileInput" class="hidden" accept=".json" @change="onJsonFileSelected" />
+      </template>
 
       <LogViewerPanel
-        :log-content="logContent"
+        :doc="logDocument"
         :log-file-name="logFileName"
         :extensions="extensions"
         :marker-items="renderedMarkerItems"
@@ -43,11 +60,20 @@
         :performance-hint="logViewerPerformanceHint"
         :get-marker-color="getMarkerColor"
         :get-scroll-marker-top="getScrollMarkerTop"
-        @update:logContent="logContent = $event"
+        @dispose="viewRef = undefined"
         @ready="handleReady"
-        @scroll="handleScroll"
+        @wheel="handleLogWheel"
       >
         <template #search><LogSearchBar :search="search" /></template>
+        <template #status>
+          <span>{{ files.length }} 文件</span>
+          <span>{{ logMessageBlocks.length }} 报文</span>
+          <span>{{ businessFilteredTimelineData.length }} 事件 · {{ visibleMessages }} 条命中报文</span>
+          <span v-if="currentFile" class="ml-auto flex min-w-0 items-center gap-1">
+            <span class="truncate" :title="currentFile.name">{{ currentFile.name }}</span>
+            <span class="shrink-0"> · 原行 {{ cursorLine - currentFile.startLine + 1 }} · 合并行 {{ cursorLine }}</span>
+          </span>
+        </template>
         <template #header-actions>
           <div class="flex items-center flex-wrap gap-1 [&_.el-button]:!ml-0">
             <el-button size="small" :disabled="!logContent" title="Ctrl+F" @click="search.show">查找</el-button>
@@ -82,33 +108,30 @@
         </template>
       </LogViewerPanel>
 
-      <!-- Right: Timeline -->
-      <TimelinePanel
-        ref="timelinePanelRef"
-        :items="filteredTimelineData"
-        :selected-item-keys="selectedTimelineItemKeys"
-        v-model:filters="filters"
-        :events="timelineData"
-        :source-names="sourceNames"
-        :export-count="exportCount"
-        :visible-checked="checkedFilteredTimelineData.length"
-        :export-keep-time-line="exportKeepTimeLine"
-        :export-selected-only="exportSelectedOnly"
-        :can-export="canExportTimelineItems"
-        :export-loading="matchedExportHashing"
-        :get-marker-color="getMarkerColor"
-        :get-item-key="getTimelineItemKey"
-        @update:exportKeepTimeLine="exportKeepTimeLine = $event"
-        @update:exportSelectedOnly="exportSelectedOnly = $event"
-        @toggleItemChecked="toggleTimelineItemChecked"
-        @timelineContextAction="handleTimelineContextAction"
-        @timelineContextMenuOpened="closeMessageBlockContextMenu"
-        @jump="jumpToLine"
-        @flash-message-block="flashMessageBlockByLine"
-        @exportLogs="exportMatchedLogs"
-        @exportCommandSet="exportMatchedCommandSet"
-      />
-    </div>
+      <template #timeline="{ collapse }">
+        <TimelinePanel
+          ref="timelinePanelRef"
+          :items="filteredTimelineData"
+          :visible-count="businessFilteredTimelineData.length"
+          :selected-item-keys="selectedTimelineItemKeys"
+          v-model:filters="filters"
+          v-model:presets="filterPresets"
+          :focus-rules="focusRules"
+          :events="timelineData"
+          :source-names="sourceNames"
+          :visible-checked="checkedFilteredTimelineData.length"
+          :get-marker-color="getMarkerColor"
+          :get-item-key="getTimelineItemKey"
+          @toggleItemChecked="toggleTimelineItemChecked"
+          @timelineContextAction="handleTimelineContextAction"
+          @timelineContextMenuOpened="closeMessageBlockContextMenu"
+          @collapse="collapse"
+          @jump="jumpToLine"
+          @flash-message-block="flashMessageBlockByLine"
+          @export="matchedExportDialogVisible = true"
+        />
+      </template>
+    </WorkspaceLayout>
 
     <div
       v-if="messageBlockContextMenu.visible"
@@ -164,14 +187,9 @@
       </button>
     </div>
 
-    <div v-if="isDraggingLogFiles" class="log-drop-overlay">
-      <div class="log-drop-overlay__panel">
-        松开以导入日志文件
-      </div>
-    </div>
-
     <CeidImportDialog
       v-model="importDialogVisible"
+      :dictionary-name="ceidExtractors.find(source => source.id === importDictionary)?.name ?? 'Public'"
       :import-text="importText"
       @update:importText="importText = $event"
       @confirm="confirmImport"
@@ -185,7 +203,7 @@
       @save="saveSxFyRule"
     />
 
-    <CustomCeidDialog v-model="customCeidDialogVisible" :sources="ceidExtractors" @save="saveSources" />
+    <CustomCeidDialog v-model="customCeidDialogVisible" :sources="ceidExtractors" :rules="rulesList" @save="saveSources" />
 
     <ExportFileNameDialog
       v-model="rangeExportDialogVisible"
@@ -200,17 +218,15 @@
       @confirm="confirmRangeExport"
     />
 
-    <ExportFileNameDialog
+    <TimelineExportDialog
+      v-if="logDocument"
       v-model="matchedExportDialogVisible"
-      :title="matchedExportKind === 'logs' ? '导出命中报文' : '导出报文集'"
+      :doc="logDocument" :blocks="logMessageBlocks" :files="files" :source-names="sourceNames"
+      :events="businessFilteredTimelineData" :checked="checkedFilteredTimelineData"
+      :selected-count="selectedTimelineItemKeys.length" :log-date="logDate"
       :machine-options="rangeExportMachineOptions"
-      :fallback-segment="matchedExportKind === 'logs' ? 'timeline-hits' : 'timeline-command-set'"
-      :log-date="logDate"
-      :content-hash="matchedExportContentHash"
-      :extension="matchedExportKind === 'logs' ? 'log' : 'zip'"
-      :confirm-label="matchedExportKind === 'logs' ? '导出日志' : '导出压缩包'"
-      @deleteMachineOption="removeRangeExportMachineOption"
-      @confirm="confirmMatchedExport"
+      @delete-machine-option="removeRangeExportMachineOption"
+      @download="downloadTimelineExport"
     />
 
     <ExportFileNameDialog
@@ -233,17 +249,23 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, shallowRef, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import AnalysisDock from './log-timeline/components/AnalysisDock.vue'
+import WorkspaceLayout from './log-timeline/components/WorkspaceLayout.vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Bottom, CopyDocument, DArrowLeft, DArrowRight, Delete, DocumentCopy, Download, SetUp, Top } from '@element-plus/icons-vue'
 import { EditorView, lineNumbers, Decoration } from '@codemirror/view'
 import { Compartment, EditorState, Range, Text } from '@codemirror/state'
-import JSZip from 'jszip'
-import { emptyFilters, filterEvents } from './log-timeline/filters'
-import { legacyExtractors, parsePath, readRuleConfig } from './log-timeline/rules'
+import TimelineExportDialog from './log-timeline/components/TimelineExportDialog.vue'
+import { emptyFilters, filterEvents, type FilterPreset } from './log-timeline/filters'
+import { ALL_DICTIONARIES, indexDictionaries, legacyExtractors, parsePath, readRuleConfig, type DictionaryView } from './log-timeline/rules'
 import { LOG_TIMELINE_LIMITS } from './log-timeline/config'
-import { buildCommandFileBaseName, buildExportedMatchedBlocks, buildUniqueFileName } from './log-timeline/exporters'
+import { countMessages } from './log-timeline/exporters'
+import { readAndMergeLogFiles, sourceAt, type LogFileSource } from './log-timeline/files'
+import { buildLogDocument } from './log-timeline/logDocument'
+import { collectBatch } from './log-timeline/workerBatches'
+import { fileBoundaries } from './log-timeline/fileBoundaries'
 import { splitLogLines } from './log-timeline/parser'
 import { buildRangeMarkerTimeline } from './log-timeline/rangeMarkers'
 import {
@@ -252,17 +274,16 @@ import {
   createExportTimestamp,
   createRangeExportContentHash,
   deleteRangeExportMachineOption,
-  extractDateFromFileName,
   loadRangeExportMachineSettings,
   saveRangeExportMachineSettings
 } from './log-timeline/rangeExport'
 import type {
   CeidExtractor,
-  ExportedMatchedBlock,
   LogMessageBlock,
   RuleItem,
   SxFyRuleItem,
   TimelineItem,
+  LogTimelineAnalysisResult,
   LogTimelineWorkerRequest,
   LogTimelineWorkerResponse
 } from './log-timeline/types'
@@ -279,7 +300,10 @@ import RulesPanel from './log-timeline/components/RulesPanel.vue'
 import SxFyRuleDialog from './log-timeline/components/SxFyRuleDialog.vue'
 import TimelinePanel from './log-timeline/components/TimelinePanel.vue'
 
+const workspace = ref<InstanceType<typeof WorkspaceLayout>>()
 const loading = ref(false)
+const loadingText = ref('')
+const logDocument = shallowRef<Text | null>(null)
 const router = useRouter()
 const pageRoot = ref<HTMLDivElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -296,6 +320,8 @@ const ceidExtractors = ref(legacyExtractors())
 const customCeidDialogVisible = ref(false)
 
 const rulesList = ref<RuleItem[]>([])
+const dictionary = ref<DictionaryView>(ALL_DICTIONARIES)
+const importDictionary = computed(() => dictionary.value === ALL_DICTIONARIES ? '' : dictionary.value)
 const sxfyList = ref<SxFyRuleItem[]>([
   { id: 'default-s2f41', s: 2, f: 41, keyPos: '[0][0]', color: '#f97316', enabled: true, desc: 'RCMD' },
   { id: 'default-s7f20', s: 7, f: 20, keyPos: '', color: '#8b5cf6', enabled: true, desc: 'RecipeList' }
@@ -320,13 +346,14 @@ const logDate = ref('')
 const defaultDocumentTitle = document.title
 const timelineData = shallowRef<TimelineItem[]>([])
 const logMessageBlocks = shallowRef<LogMessageBlock[]>([])
+const files = shallowRef<LogFileSource[]>([])
+const cursorLine = ref(1)
+const currentFile = computed(() => sourceAt(files.value, cursorLine.value))
 const editorTotalLines = ref(1)
 const scrollInfo = ref({ bottomOffset: 0 })
 const recordedDiffLeftText = ref('')
 const recordedDiffRightText = ref('')
-const isDraggingLogFiles = ref(false)
-const exportKeepTimeLine = ref(true)
-const exportSelectedOnly = ref(false)
+const dropTarget = ref<'logs' | 'rules'>()
 const selectedTimelineItemKeys = ref<string[]>([])
 const lastSelectedTimelineItemKey = ref<string | null>(null)
 const messageBlockContextMenu = ref<{
@@ -353,29 +380,13 @@ const rangeExportContent = ref('')
 const rangeExportContentHash = ref('')
 const rangeExportHashing = ref(false)
 let rangeExportHashRequestVersion = 0
-type MatchedExportKind = 'logs' | 'command-set'
-const matchedExportKind = ref<MatchedExportKind>('logs')
 const matchedExportDialogVisible = ref(false)
-const matchedExportBlocks = ref<ExportedMatchedBlock[]>([])
-const matchedExportContent = ref('')
-const matchedExportContentHash = ref('')
-const matchedExportHashing = ref(false)
-let matchedExportHashRequestVersion = 0
 const ruleExportDialogVisible = ref(false)
 const ruleExportContent = ref('')
 const ruleExportContentHash = ref('')
 const ruleExportTimestamp = ref('')
 const ruleExportHashing = ref(false)
 let ruleExportHashRequestVersion = 0
-
-const resetMatchedExportState = () => {
-  matchedExportHashRequestVersion += 1
-  matchedExportDialogVisible.value = false
-  matchedExportBlocks.value = []
-  matchedExportContent.value = ''
-  matchedExportContentHash.value = ''
-  matchedExportHashing.value = false
-}
 
 const resetRuleExportState = () => {
   ruleExportHashRequestVersion += 1
@@ -394,125 +405,69 @@ const resetRangeExportState = () => {
   rangeExportContent.value = ''
   rangeExportContentHash.value = ''
   rangeExportHashing.value = false
-  resetMatchedExportState()
+  matchedExportDialogVisible.value = false
   resetRuleExportState()
 }
 
 const viewRef = shallowRef<EditorView>()
 const timelinePanelRef = ref<InstanceType<typeof TimelinePanel> | null>(null)
 let hoveredMessageBlockKey = ''
-let logFileDragDepth = 0
 let flashBlockTimer: number | undefined
 
-const countLines = (text: string) => {
-  if (!text) return 0
-
-  let lineCount = 1
-  for (let index = 0; index < text.length; index += 1) {
-    if (text.charCodeAt(index) === 10) {
-      lineCount += 1
-    }
-  }
-
-  return lineCount
-}
-
-const sortFilesByName = (files: File[]) => {
-  return [...files].sort((left, right) => {
-    if (left.name < right.name) return -1
-    if (left.name > right.name) return 1
-    return 0
-  })
-}
-
-const removeFileExtension = (fileName: string) => {
-  const extensionIndex = fileName.lastIndexOf('.')
-  return extensionIndex > 0 ? fileName.slice(0, extensionIndex) : fileName
-}
-
-const mergeLogTexts = (texts: string[]) => {
-  const mergedParts: string[] = []
-
-  texts.forEach((text, index) => {
-    if (index > 0 && mergedParts.length > 0) {
-      const previous = mergedParts[mergedParts.length - 1] || ''
-      if (!previous.endsWith('\n')) {
-        mergedParts.push('\n')
-      }
-    }
-
-    mergedParts.push(text)
-  })
-
-  return mergedParts.join('')
-}
-
-const readAndMergeLogFiles = async (files: File[]) => {
-  const sortedFiles = sortFilesByName(files)
-  const totalBytes = sortedFiles.reduce((sum, file) => sum + file.size, 0)
-
-  if (totalBytes > LOG_TIMELINE_LIMITS.importMaxBytes) {
-    throw new Error(`日志文件总大小超过限制（${(LOG_TIMELINE_LIMITS.importMaxBytes / 1024 / 1024).toFixed(0)} MB），请拆分后再导入`)
-  }
-
-  const texts: string[] = []
-  let totalLines = 0
-
-  for (const file of sortedFiles) {
-    const text = await file.text()
-    totalLines += countLines(text)
-
-    if (totalLines > LOG_TIMELINE_LIMITS.importMaxLines) {
-      throw new Error(`日志总行数超过限制（${LOG_TIMELINE_LIMITS.importMaxLines.toLocaleString()} 行），请拆分后再导入`)
-    }
-
-    texts.push(text)
-  }
-
-  return {
-    mergedText: mergeLogTexts(texts),
-    fileCount: sortedFiles.length,
-    firstFileName: removeFileExtension(sortedFiles[0]?.name ?? ''),
-    firstFileDate: extractDateFromFileName(sortedFiles[0]?.name ?? '') ?? ''
-  }
-}
-
+let cancelAnalysis: (() => void) | undefined
 const runLogTimelineWorker = (request: LogTimelineWorkerRequest) => {
-  return new Promise<LogTimelineWorkerResponse>((resolve, reject) => {
+  return new Promise<LogTimelineAnalysisResult>((resolve, reject) => {
+    const result: LogTimelineAnalysisResult = { blocks: [], timeline: [] }
     const worker = new Worker(new URL('./logTimeline.worker.ts', import.meta.url), { type: 'module' })
 
     const cleanup = () => {
+      cancelAnalysis = undefined
       worker.onmessage = null
       worker.onerror = null
+      worker.onmessageerror = null
       worker.terminate()
     }
 
-    worker.onmessage = (event: MessageEvent<LogTimelineWorkerResponse>) => {
+    const fail = (reason: string) => {
       cleanup()
-      resolve(event.data)
+      reject(new Error(reason))
     }
-
-    worker.onerror = (event) => {
+    cancelAnalysis = () => fail('已取消解析')
+    worker.onmessage = ({ data }: MessageEvent<LogTimelineWorkerResponse>) => {
+      if (data.type === 'batch') {
+        collectBatch(result, data)
+        if (data.total > 10000) {
+          const done = Math.max(result.blocks.length, result.timeline.length)
+          loadingText.value = '正在整理分析结果 · ' + Math.floor(100 * done / data.total) + '%'
+        }
+        return
+      }
+      if (data.type === 'error') return fail(data.error)
       cleanup()
-      reject(new Error(event.message || '日志解析失败'))
+      resolve(result)
     }
-
-    worker.postMessage(request)
+    worker.onerror = event => fail(event.message || '日志解析失败')
+    worker.onmessageerror = () => fail('分析结果读取失败')
+    try {
+      worker.postMessage(request)
+    } catch (error) {
+      cleanup()
+      reject(error)
+    }
   })
 }
 
 const createParseWorkerRequest = (currentLogContent: string): LogTimelineWorkerRequest => {
   return {
     logContent: currentLogContent,
+    files: files.value,
     rulesList: rulesList.value.map(rule => ({ ...rule })),
     sxfyList: sxfyList.value.map(rule => ({ ...rule })),
     ceidExtractors: ceidExtractors.value.map(source => ({ ...source }))
   }
 }
 
-const ceidColorMap = computed(() => {
-  return new Map(rulesList.value.map(rule => [rule.ceid, rule.color]))
-})
+const lookupCeid = computed(() => indexDictionaries(rulesList.value))
 
 const sxfyColorMaps = computed(() => {
   const byRuleId = new Map<string, string>()
@@ -526,7 +481,7 @@ const sxfyColorMaps = computed(() => {
   return { byRuleId, bySignature }
 })
 
-const getMarkerColor = (id: string, type: TimelineItem['type'] = 'CEID', ruleId?: string) => {
+const getMarkerColor = ({ type, ruleId, sxFy, ceid, dictionaryId }: TimelineItem) => {
   if (type === 'RangeMarker') {
     return 'var(--el-text-color-secondary)'
   }
@@ -537,18 +492,14 @@ const getMarkerColor = (id: string, type: TimelineItem['type'] = 'CEID', ruleId?
       if (color) return color
     }
 
-    const signature = id.match(/S\d+F\d+/)?.[0]
-    if (signature) {
-      const color = sxfyColorMaps.value.bySignature.get(signature)
-      if (color) return color
-    }
-
-    return '#10b981'
+    return sxfyColorMaps.value.bySignature.get(sxFy) || '#10b981'
   }
-  return ceidColorMap.value.get(id) ?? '#3b82f6'
+  return lookupCeid.value(ceid, dictionaryId)?.color || '#3b82f6'
 }
 
 const filters = ref(emptyFilters())
+const filterPresets = ref<FilterPreset[]>([])
+const focusRules = computed(() => ({ sources: ceidExtractors.value, dictionary: rulesList.value, rules: sxfyList.value }))
 const sourceNames = computed(() => {
   const names = new Map<string, string>()
   for (const rule of ceidExtractors.value) {
@@ -562,11 +513,19 @@ const sourceNames = computed(() => {
 const baseEvents = computed(() => filterEvents(timelineData.value, filters.value))
 
 const search = useLogSearch(viewRef, logContent, logMessageBlocks, baseEvents)
+function handleSearchKey(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' || (event.key === 'F3' && search.open.value)) {
+    workspace.value?.show('log')
+  }
+  search.keydown(event)
+}
 const businessFilteredTimelineData = computed(() => {
   if (!search.linked.value || !search.active.value || search.error.value) return baseEvents.value
   const hits = search.result.value.messages
   return baseEvents.value.filter(item => item.messageId != null && hits[item.messageId])
 })
+
+const visibleMessages = computed(() => countMessages(businessFilteredTimelineData.value))
 
 const filteredTimelineData = computed(() =>
   buildRangeMarkerTimeline(businessFilteredTimelineData.value, logContent.value || '', [
@@ -653,25 +612,6 @@ const checkedFilteredTimelineData = computed(() => {
   return businessFilteredTimelineData.value.filter(item => {
     return selectedTimelineItemKeySet.value.has(getTimelineItemKey(item))
   })
-})
-
-const exportTimelineItems = computed(() => {
-  return exportSelectedOnly.value ? checkedFilteredTimelineData.value : businessFilteredTimelineData.value
-})
-
-// Filtering preserves message order, so consecutive events share one export block.
-const exportCount = computed(() => {
-  let count = 0
-  let previous: number | undefined
-  for (const item of exportTimelineItems.value) {
-    if (item.messageId !== previous) count++
-    previous = item.messageId
-  }
-  return count
-})
-
-const canExportTimelineItems = computed(() => {
-  return Boolean(logContent.value && exportTimelineItems.value.length)
 })
 
 const toggleTimelineItemChecked = ({ key, checked, shiftKey }: { key: string, checked: boolean, shiftKey: boolean }) => {
@@ -1289,7 +1229,8 @@ const handleLogDoubleClick = (event: MouseEvent, view: EditorView) => {
     return false
   }
 
-  timelinePanelRef.value?.centerAndFlashItem(getTimelineItemKey(item))
+  workspace.value?.show('right')
+  void nextTick(() => timelinePanelRef.value?.centerAndFlashItem(item))
   return true
 }
 
@@ -1333,7 +1274,11 @@ const handleWindowKeydown = (event: KeyboardEvent) => {
   }
 }
 
-watch(logContent, resetMessageBlocks)
+watch(logContent, content => {
+  resetMessageBlocks()
+  cursorLine.value = 1
+  if (!content) files.value = []
+})
 
 watch(logFileName, (fileName) => {
   document.title = fileName ? `${fileName} - ${defaultDocumentTitle}` : defaultDocumentTitle
@@ -1363,15 +1308,16 @@ const getRandomDistinctColor = () => {
 }
 
 const parseImportText = (text: string) => {
-  const newRules: RuleItem[] = []
+  const newRules = new Map<string, RuleItem>()
   text.split('\n').forEach(line => {
-    const parts = line.split('=')
-    if (parts.length === 2 && parts[0] && parts[1] && parts[0].trim() !== '') {
-      const ceid = parts[0].trim()
-      const desc = parts[1].trim()
-      const existing = newRules.find(r => r.ceid === ceid)
+    const split = line.indexOf('=')
+    const ceid = line.slice(0, split).trim()
+    const desc = line.slice(split + 1).trim()
+    if (split > 0 && ceid && desc) {
+      const existing = newRules.get(ceid)
       if (!existing) {
-        newRules.push({
+        newRules.set(ceid, {
+          dictionaryId: importDictionary.value || undefined,
           ceid,
           desc,
           color: getRandomDistinctColor(),
@@ -1387,9 +1333,12 @@ const parseImportText = (text: string) => {
 
 const confirmImport = () => {
   const newRules = parseImportText(importText.value)
+  if (!newRules.size) return ElMessage.warning('请按每行 CEID=描述 的格式输入事件')
+  const current = new Map(rulesList.value.filter(rule => (rule.dictionaryId ?? '') === importDictionary.value)
+    .map(rule => [rule.ceid, rule]))
   let added = 0
   newRules.forEach(nr => {
-    const existing = rulesList.value.find(r => r.ceid === nr.ceid)
+    const existing = current.get(nr.ceid)
     if (!existing) {
       rulesList.value.push(nr)
       added++
@@ -1401,18 +1350,14 @@ const confirmImport = () => {
   importDialogVisible.value = false
   importText.value = ''
 
-  if (logContent.value) {
+  if (added && logContent.value) {
     applyRulesAndParse()
   }
 }
 
-const removeRule = (index: number) => {
-  rulesList.value.splice(index, 1)
-  if (logContent.value) {
-      applyRulesAndParse()
-  } else {
-      updateHighlights()
-  }
+const removeRule = (rule: RuleItem) => {
+  rulesList.value = rulesList.value.filter(item => item !== rule)
+  applyRulesAndParse()
 }
 
 const sxfyDialogVisible = ref(false)
@@ -1567,8 +1512,12 @@ const exportMarkedRangeLogs = async () => {
   }
 }
 
-const saveSources = (sources: CeidExtractor[]) => {
+const saveSources = (sources: CeidExtractor[], rules: RuleItem[]) => {
   ceidExtractors.value = sources
+  rulesList.value = rules
+  if (dictionary.value !== ALL_DICTIONARIES && dictionary.value && !sources.some(source => source.id === dictionary.value)) {
+    dictionary.value = ALL_DICTIONARIES
+  }
   applyRulesAndParse()
 }
 
@@ -1600,112 +1549,9 @@ const removeRangeExportMachineOption = (machineId: string) => {
   rangeExportMachineOptions.value = savedSettings.machineIds
 }
 
-const getExportCandidateTimelineItems = () => {
-  if (!logContent.value) {
-    ElMessage.warning('请先加载日志文件')
-    return null
-  }
-
-  if (!businessFilteredTimelineData.value.length) {
-    ElMessage.warning('当前没有可导出的命中记录')
-    return null
-  }
-
-  if (exportSelectedOnly.value && !checkedFilteredTimelineData.value.length) {
-    ElMessage.warning('当前没有已勾选的命中记录')
-    return null
-  }
-
-  return exportTimelineItems.value
-}
-
-const prepareMatchedExport = async (kind: MatchedExportKind) => {
-  const exportItems = getExportCandidateTimelineItems()
-  if (!logContent.value || !exportItems) {
-    return
-  }
-
-  const exportedBlocks = buildExportedMatchedBlocks(logContent.value, exportItems, exportKeepTimeLine.value, logMessageBlocks.value)
-
-  if (!exportedBlocks.length) {
-    ElMessage.warning('未能根据命中记录定位到完整报文')
-    return
-  }
-
-  const exportContent = `${exportedBlocks.map(block => block.text).join('\n\n')}\n`
-  const requestVersion = ++matchedExportHashRequestVersion
-  matchedExportHashing.value = true
-
-  try {
-    const contentHash = await createRangeExportContentHash(exportContent)
-    if (requestVersion !== matchedExportHashRequestVersion) {
-      return
-    }
-
-    matchedExportKind.value = kind
-    matchedExportBlocks.value = exportedBlocks
-    matchedExportContent.value = exportContent
-    matchedExportContentHash.value = contentHash
-    matchedExportDialogVisible.value = true
-  } catch (error: unknown) {
-    ElMessage.error(`生成导出文件信息失败: ${getErrorMessage(error)}`)
-  } finally {
-    if (requestVersion === matchedExportHashRequestVersion) {
-      matchedExportHashing.value = false
-    }
-  }
-}
-
-const exportMatchedLogs = () => {
-  void prepareMatchedExport('logs')
-}
-
-const exportMatchedCommandSet = () => {
-  void prepareMatchedExport('command-set')
-}
-
-const confirmMatchedExport = async ({ machineId, batchId }: { machineId: string, batchId: string }) => {
-  if (!matchedExportContent.value || !matchedExportBlocks.value.length || !matchedExportContentHash.value) {
-    ElMessage.warning('导出信息已失效，请重新选择命中报文')
-    matchedExportDialogVisible.value = false
-    return
-  }
-
-  const isCommandSet = matchedExportKind.value === 'command-set'
-  const fileName = buildStructuredExportFileName({
-    machineId,
-    batchId,
-    fallbackSegment: isCommandSet ? 'timeline-command-set' : 'timeline-hits',
-    logDate: logDate.value,
-    contentHash: matchedExportContentHash.value,
-    extension: isCommandSet ? 'zip' : 'log'
-  })
-  const savedSettings = saveRangeExportMachineSettings(machineId, rangeExportMachineOptions.value)
-  rangeExportMachineOptions.value = savedSettings.machineIds
-
-  if (!isCommandSet) {
-    downloadTextFile(matchedExportContent.value, fileName)
-    matchedExportDialogVisible.value = false
-    ElMessage.success(`已导出 ${matchedExportBlocks.value.length} 条去重后的完整报文`)
-    return
-  }
-
-  const zip = new JSZip()
-  const nameCounter = new Map<string, number>()
-  matchedExportBlocks.value.forEach(block => {
-    const baseName = buildCommandFileBaseName(block)
-    const commandFileName = buildUniqueFileName(baseName, nameCounter)
-    zip.file(commandFileName, `${block.text}\n`)
-  })
-
-  try {
-    const zipBlob = await zip.generateAsync({ type: 'blob' })
-    downloadBlobFile(zipBlob, fileName)
-    matchedExportDialogVisible.value = false
-    ElMessage.success(`已导出 ${matchedExportBlocks.value.length} 条报文集报文压缩包`)
-  } catch (error: unknown) {
-    ElMessage.error(`导出报文集失败: ${getErrorMessage(error)}`)
-  }
+const downloadTimelineExport = (blob: Blob, fileName: string, machineId: string) => {
+  downloadBlobFile(blob, fileName)
+  rangeExportMachineOptions.value = saveRangeExportMachineSettings(machineId, rangeExportMachineOptions.value).machineIds
 }
 
 // Scrollbar calculations
@@ -1743,7 +1589,18 @@ const baseTheme = EditorView.theme({
   },
   ".cm-log-hover-block": {
     backgroundColor: 'var(--el-color-primary-light-9) !important',
-    boxShadow: 'inset 3px 0 0 var(--el-color-primary)'
+    backgroundImage: 'linear-gradient(to right, var(--el-color-primary) 3px, transparent 3px)',
+    position: 'relative'
+  },
+  // 缩放时相邻行可能落在小数像素上。只在报文内部衔接背景，保留文件分界的伪元素。
+  ".cm-log-hover-block + .cm-log-hover-block:not(.cm-file-boundary)::before": {
+    content: '""',
+    position: 'absolute',
+    inset: '-1px 0 auto',
+    height: '2px',
+    background: 'inherit',
+    boxShadow: 'inherit',
+    pointerEvents: 'none'
   },
   ".cm-selectionLayer": {
     zIndex: '100 !important',
@@ -1781,7 +1638,7 @@ const getHighlightExtension = (timeline: typeof timelineData.value, doc: Text) =
   timeline.forEach(item => {
     if (item.line <= doc.lines) {
       const lineData = doc.line(item.line)
-      const color = getMarkerColor(item.ceid, item.type, item.ruleId)
+      const color = getMarkerColor(item)
 
       const LineHighlight = Decoration.line({
         attributes: { style: `background-color: ${color}25 !important` } // 25 is hex for slight transparency
@@ -1803,11 +1660,15 @@ const extensions = [
   baseTheme,
   lineNumbers(),
   EditorState.readOnly.of(true),
+  EditorView.decorations.compute(['doc'], state => fileBoundaries(state.doc, files.value)),
   highlightCompartment.of(EditorView.decorations.of(Decoration.none)),
   hoverBlockCompartment.of(EditorView.decorations.of(Decoration.none)),
   rangeMarkCompartment.of(EditorView.decorations.of(Decoration.none)),
   flashBlockCompartment.of(EditorView.decorations.of(Decoration.none)),
   EditorView.updateListener.of((update) => {
+    if (update.selectionSet || update.docChanged) {
+      cursorLine.value = update.state.doc.lineAt(update.state.selection.main.head).number
+    }
     if (update.geometryChanged || update.docChanged) {
        editorTotalLines.value = update.view.state.doc.lines
        syncScrollGeometry(update.view)
@@ -1842,7 +1703,8 @@ const handleReady = (payload: { view: EditorView }) => {
   }
 }
 
-const handleScroll = () => {
+// 右键选中时编辑器也会自动滚动，只在主动滚轮操作时关闭刚打开的菜单。
+const handleLogWheel = () => {
   closeMessageBlockContextMenu()
   clearHoveredMessageBlock()
 }
@@ -1855,14 +1717,11 @@ const hasDraggedFiles = (event: DragEvent) => {
   return Array.from(event.dataTransfer?.types || []).includes('Files')
 }
 
-const resetDragImportState = () => {
-  logFileDragDepth = 0
-  isDraggingLogFiles.value = false
-}
-
 const resetLogImportState = () => {
   filters.value = emptyFilters()
   parseRequestVersion += 1
+  cancelAnalysis?.()
+  logDocument.value = null
   logContent.value = null
   logFileName.value = ''
   logDate.value = ''
@@ -1879,8 +1738,8 @@ const resetLogImportState = () => {
   }
 }
 
-const importLogFiles = (files: File[]) => {
-  if (files.length === 0) {
+const importLogFiles = (incoming: File[]) => {
+  if (incoming.length === 0) {
     return
   }
 
@@ -1889,90 +1748,87 @@ const importLogFiles = (files: File[]) => {
     return
   }
 
-  loading.value = true
   resetLogImportState()
+  const version = parseRequestVersion
+  const size = incoming.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024
+  loadingText.value = '正在读取 ' + incoming.length + ' 个文件 · ' + size.toFixed(1) + ' MiB'
+  loading.value = true
 
-  // Allow the loading UI to render before reading and parsing large files.
+  // 先显示读取提示，再开始处理文件。
   setTimeout(async () => {
+    if (version !== parseRequestVersion) return
     try {
-      const { mergedText, fileCount, firstFileName, firstFileDate } = await readAndMergeLogFiles(files)
+      const { mergedText, sources, fileCount, firstFileName, firstFileDate } = await readAndMergeLogFiles(incoming)
+      if (version !== parseRequestVersion) return
       if (!mergedText) {
         loading.value = false
         ElMessage.warning('日志文件内容为空')
         return
       }
+      loadingText.value = '正在准备日志视图 · ' + size.toFixed(1) + ' MiB'
+      const doc = await buildLogDocument(mergedText, () => version !== parseRequestVersion)
+      if (!doc || version !== parseRequestVersion) return
+      files.value = sources
+      logDocument.value = doc
       logContent.value = mergedText
       logFileName.value = firstFileName
       logDate.value = firstFileDate
 
-      if (fileCount > 1) {
-        ElMessage.success(`已按文件名顺序加载并拼接 ${fileCount} 个日志文件`)
-      } else {
-        ElMessage.success('日志文件加载完成')
-      }
+      ElMessage.success({
+        message: fileCount > 1 ? `已按文件名顺序加载并拼接 ${fileCount} 个日志文件` : '日志文件加载完成',
+        customClass: 'pointer-events-none',
+        duration: 1500
+      })
 
-      // Allow CodeMirror to render the doc first before applying decorations.
-      setTimeout(() => {
-        applyRulesAndParse()
-      }, 100)
+      applyRulesAndParse()
     } catch (err: unknown) {
+      if (version !== parseRequestVersion) return
       ElMessage.error('读取文件失败: ' + getErrorMessage(err))
       loading.value = false
     }
   }, 50)
 }
 
-const handlePageDragEnter = (event: DragEvent) => {
-  if (!hasDraggedFiles(event)) {
-    return
-  }
-
-  event.preventDefault()
-  closeMessageBlockContextMenu()
-  logFileDragDepth += 1
-  isDraggingLogFiles.value = true
+function fileTarget(target: EventTarget | null) {
+  if (loading.value || !(target instanceof Element) || !pageRoot.value?.contains(target)) return
+  const zone = target.closest<HTMLElement>('[data-file-drop]')?.dataset.fileDrop
+  return zone === 'logs' || zone === 'rules' ? zone : undefined
 }
 
-const handlePageDragOver = (event: DragEvent) => {
-  if (!hasDraggedFiles(event)) {
-    return
-  }
-
+// 捕获文件拖放，避免编辑器或浏览器先处理文件。文本拖选仍由编辑器处理。
+function handleFileDrag(event: DragEvent) {
+  if (!hasDraggedFiles(event)) return
   event.preventDefault()
-
-  if (event.dataTransfer) {
-    event.dataTransfer.dropEffect = loading.value ? 'none' : 'copy'
-  }
+  event.stopPropagation()
+  if (event.type === 'dragenter') closeMessageBlockContextMenu()
+  dropTarget.value = fileTarget(event.target)
+  if (event.dataTransfer) event.dataTransfer.dropEffect = dropTarget.value ? 'copy' : 'none'
 }
 
-const handlePageDragLeave = (event: DragEvent) => {
-  if (!hasDraggedFiles(event)) {
-    return
-  }
-
-  event.preventDefault()
-  logFileDragDepth = Math.max(0, logFileDragDepth - 1)
-
-  if (logFileDragDepth === 0) {
-    isDraggingLogFiles.value = false
-  }
+function handleDragLeave(event: DragEvent) {
+  if (dropTarget.value) dropTarget.value = fileTarget(event.relatedTarget)
 }
 
-const handlePageDrop = (event: DragEvent) => {
-  if (!hasDraggedFiles(event)) {
-    return
-  }
-
+function handleFileDrop(event: DragEvent) {
+  dropTarget.value = undefined
+  if (!hasDraggedFiles(event)) return
   event.preventDefault()
-  resetDragImportState()
-
-  const files = Array.from(event.dataTransfer?.files || [])
-  if (!files.length) {
-    ElMessage.warning('未检测到可导入的日志文件')
-    return
+  event.stopPropagation()
+  const target = fileTarget(event.target)
+  const incoming = Array.from(event.dataTransfer?.files ?? [])
+  if (!target || !incoming.length) return
+  if (target === 'rules') {
+    const file = incoming[0]!
+    if (incoming.length !== 1 || !/\.json$/i.test(file.name)) {
+      ElMessage.warning('请在规则区拖入单个 .json 规则文件')
+      return
+    }
+    void importRuleFile(file)
+  } else if (incoming.every(file => /\.(log|txt)$/i.test(file.name))) {
+    importLogFiles(incoming)
+  } else {
+    ElMessage.warning('日志区仅支持 .log 和 .txt 文件，规则 JSON 请拖入左侧规则区')
   }
-
-  importLogFiles(files)
 }
 
 const applyPagePadding = () => {
@@ -2014,6 +1870,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   parseRequestVersion++
+  cancelAnalysis?.()
   document.title = defaultDocumentTitle
   document.removeEventListener('click', handleDocumentClick)
   window.removeEventListener('resize', handleWindowResize)
@@ -2036,23 +1893,35 @@ const triggerJsonImport = () => {
   jsonFileInput.value?.click()
 }
 
-const onJsonFileSelected = async (e: Event) => {
-  const file = (e.target as HTMLInputElement).files?.[0]
-  if (!file) return
+function onJsonFileSelected(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) void importRuleFile(file)
+}
+
+let ruleImportVersion = 0
+async function importRuleFile(file: File) {
+  if (loading.value) return
+  const version = parseRequestVersion
+  const request = ++ruleImportVersion
   try {
     const text = await file.text()
+    if (version !== parseRequestVersion || request !== ruleImportVersion) return
     const data = readRuleConfig(JSON.parse(text))
     filters.value = emptyFilters()
     selectedTimelineItemKeys.value = []
     ceidExtractors.value = data.ceidExtractors
+    dictionary.value = ALL_DICTIONARIES
     rulesList.value = data.ceidRules
     sxfyList.value = data.sxfyRules
-    ElMessage.success('配置导入成功')
+    ElMessage.success({ message: '配置导入成功', customClass: 'pointer-events-none', duration: 1500 })
     if (logContent.value) applyRulesAndParse()
   } catch (err: unknown) {
-    ElMessage.error('读取配置文件失败: ' + getErrorMessage(err))
+    if (version === parseRequestVersion && request === ruleImportVersion) {
+      ElMessage.error('读取配置文件失败: ' + getErrorMessage(err))
+    }
   }
-  if (jsonFileInput.value) jsonFileInput.value.value = ''
 }
 
 const exportJsonConfig = async () => {
@@ -2061,7 +1930,7 @@ const exportJsonConfig = async () => {
   }
 
   const data = {
-    schemaVersion: 2,
+    schemaVersion: rulesList.value.some(rule => rule.dictionaryId) ? 3 : 2,
     ceidExtractors: ceidExtractors.value,
     ceidRules: rulesList.value,
     sxfyRules: sxfyList.value
@@ -2125,7 +1994,11 @@ const clearAllData = () => {
     type: 'warning'
   }).then(() => {
     parseRequestVersion += 1
+    cancelAnalysis?.()
+    loading.value = false
+    logDocument.value = null
     ceidExtractors.value = legacyExtractors()
+    dictionary.value = ALL_DICTIONARIES
     rulesList.value = []
     sxfyList.value = [
       { id: 'default-s2f41', s: 2, f: 41, keyPos: '[0][0]', color: '#f97316', enabled: true, desc: 'RCMD' },
@@ -2138,7 +2011,6 @@ const clearAllData = () => {
     timelineData.value = []
     selectedTimelineItemKeys.value = []
     lastSelectedTimelineItemKey.value = null
-    exportSelectedOnly.value = false
     filters.value = emptyFilters()
     clearRecordedDiffLogs()
     clearRangeMarkers()
@@ -2157,6 +2029,9 @@ const applyRulesAndParse = () => {
   if (!logContent.value) return
   const currentLogContent = logContent.value
   const requestVersion = ++parseRequestVersion
+  cancelAnalysis?.()
+  const lines = logDocument.value?.lines ?? 0
+  loadingText.value = '正在解析 ' + lines.toLocaleString() + ' 行日志' + (lines >= 500000 ? '，大文件可能需要较长时间' : '…')
   loading.value = true
 
   setTimeout(async () => {
@@ -2168,21 +2043,16 @@ const applyRulesAndParse = () => {
         return
       }
 
-      if (response.type === 'error') {
-        throw new Error(response.error)
-      }
-
       logMessageBlocks.value = response.blocks
       timelineData.value = response.timeline
-      const errorCount = response.diagnostics.filter(diagnostic => diagnostic.severity === 'error').length
-      if (response.diagnostics.length) {
-        ElMessage.warning(
-          `已分析 ${response.messageCount.toLocaleString()} 条消息，${response.diagnostics.length.toLocaleString()} 项 SML 诊断（${errorCount.toLocaleString()} 项错误）`
-        )
-      }
       const selected = selectedTimelineItemKeySet.value
       if (selected.size) {
-        selectedTimelineItemKeys.value = response.timeline.map(getTimelineItemKey).filter(key => selected.has(key))
+        const retained: string[] = []
+        for (const item of response.timeline) {
+          const key = getTimelineItemKey(item)
+          if (selected.has(key)) retained.push(key)
+        }
+        selectedTimelineItemKeys.value = retained
       }
       lastSelectedTimelineItemKey.value = null
 
@@ -2199,17 +2069,19 @@ const applyRulesAndParse = () => {
         loading.value = false
       }
     }
-  }, 100)
+  }, 0)
 }
 
-const jumpToLine = (lineNumber: number) => {
+const jumpToLine = async (lineNumber: number) => {
+  workspace.value?.show('log')
+  await nextTick()
   if (viewRef.value && lineNumber > 0) {
     const doc = viewRef.value.state.doc
     if (lineNumber <= doc.lines) {
-      const lineData = doc.line(lineNumber)
+      const anchor = doc.line(lineNumber).from
       viewRef.value.dispatch({
-        selection: { anchor: lineData.from },
-        effects: EditorView.scrollIntoView(lineData.from, { y: 'center' })
+        selection: { anchor },
+        effects: EditorView.scrollIntoView(anchor, { y: 'center' })
       })
     }
   }
@@ -2221,8 +2093,38 @@ const flashMessageBlockByLine = (lineNumber: number) => {
 </script>
 
 <style scoped>
+.file-entry { text-align: left; width: 100%; padding: 10px; cursor: pointer; border-bottom: 1px solid var(--el-border-color-lighter); }
+.file-entry:hover, .file-entry[aria-current=true] { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
+.file-entry:disabled { opacity: .6; cursor: default; }
 :deep(.log-match) { background: #fde68a; color: #422006; border-radius: 2px; }
 :deep(.log-match-current) { background: #fdba74; outline: 2px solid #ea580c; }
+:deep(.cm-file-boundary) { position: relative; }
+:deep(.cm-file-boundary::before) {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--el-color-danger);
+  pointer-events: none;
+}
+:deep(.cm-file-boundary::after) {
+  content: attr(data-boundary);
+  display: inline-block;
+  vertical-align: middle;
+  padding: 0 6px;
+  margin-left: 16px;
+  color: var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
+  font-size: 11px;
+  line-height: 14px;
+  border-radius: 3px;
+  max-width: min(50%, 46ch);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: none;
+  pointer-events: none;
+}
 .custom-textarea :deep(.el-textarea__inner) {
   padding: 0.5rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
@@ -2249,30 +2151,6 @@ const flashMessageBlockByLine = (lineNumber: number) => {
 }
 :deep(.cm-scroller::-webkit-scrollbar-corner) {
   background-color: transparent;
-}
-
-.log-drop-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 2500;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px dashed var(--el-color-primary);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--el-color-primary-light-9) 78%, transparent);
-  pointer-events: none;
-}
-
-.log-drop-overlay__panel {
-  padding: 14px 18px;
-  border: 1px solid var(--el-color-primary-light-5);
-  border-radius: 8px;
-  background: var(--el-bg-color);
-  color: var(--el-color-primary);
-  font-size: 14px;
-  font-weight: 600;
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
 }
 
 .log-range-export-button {

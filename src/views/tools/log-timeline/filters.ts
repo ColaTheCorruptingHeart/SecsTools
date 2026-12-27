@@ -1,4 +1,5 @@
 import type { TimelineItem } from './types'
+import { focusMatcher, type Focus } from './focus'
 
 export const fields = ['sxFy', 'ceid', 'keyValue', 'source'] as const
 export type Field = typeof fields[number]
@@ -6,9 +7,21 @@ export const labels = { sxFy: 'SxFy', ceid: 'CEID', keyValue: '关键值', sourc
 
 export function emptyFilters() {
   const empty = () => ({ exclude: false, values: [] as string[] })
-  return { sxFy: empty(), ceid: empty(), keyValue: empty(), source: empty() }
+  return { sxFy: empty(), ceid: empty(), keyValue: empty(), source: empty(), focus: [] as Focus[], paused: false }
 }
 export type Filters = ReturnType<typeof emptyFilters>
+export type FilterPreset = { name: string; filters: Filters }
+
+export function cloneFilters(filters: Filters): Filters {
+  return JSON.parse(JSON.stringify(filters))
+}
+
+export function filterSummary(filters: Filters) {
+  const parts = fields.filter(key => filters[key].values.length).map(key =>
+    (filters[key].exclude ? '排除 ' : '') + labels[key] + ' × ' + filters[key].values.length)
+  if (filters.focus.length) parts.unshift((filters.paused ? '已暂停关注' : '关注') + ' × ' + filters.focus.length)
+  return parts.join(' · ') || '全部事件'
+}
 
 function sourceKeys(item: TimelineItem) {
   if (item.sources) return item.sources.map(source => 'ceid/' + source.id)
@@ -32,7 +45,9 @@ export function filterEvents(items: TimelineItem[], filters: Filters, ignore?: F
       return matched !== exclude
     }
   })
-  return tests.length ? items.filter(item => tests.every(test => test(item))) : items
+  if (!filters.paused && filters.focus.length) tests.unshift(focusMatcher(filters.focus))
+  if (!tests.length) return items
+  return tests.length === 1 ? items.filter(tests[0]!) : items.filter(item => tests.every(test => test(item)))
 }
 
 const collator = new Intl.Collator('zh-CN', { numeric: true })

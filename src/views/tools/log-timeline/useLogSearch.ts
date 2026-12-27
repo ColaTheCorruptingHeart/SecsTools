@@ -22,6 +22,29 @@ export function useLogSearch(
   const input = ref<HTMLInputElement>()
   const active = computed(() => open.value && !!options.query)
 
+  // 拖高分析面板时，仅跟随此前可见的当前命中，不打断用户在别处阅读或选择文本。
+  watch([active, view], ([searching, editor], _, cleanup) => {
+    if (!searching || !editor) return
+    const scroller = editor.scrollDOM
+    let height = scroller.clientHeight
+    const observer = new ResizeObserver(() => {
+      const previous = height
+      height = scroller.clientHeight
+      if (!height || height >= previous || !result.value.count) return
+      const { from } = hitAt(result.value, current.value)
+      const selection = editor.state.selection.main
+      if (!selection.empty || selection.head !== from) return
+      const pos = editor.coordsAtPos(from)
+      if (!pos) return
+      const top = scroller.getBoundingClientRect().top
+      if (pos.top < top + previous && pos.bottom > top + height) {
+        editor.dispatch({ effects: EditorView.scrollIntoView(from) })
+      }
+    })
+    observer.observe(scroller)
+    cleanup(() => observer.disconnect())
+  })
+
   function decorations(editor: EditorView) {
     const marks: Range<Decoration>[] = []
     const matches = result.value

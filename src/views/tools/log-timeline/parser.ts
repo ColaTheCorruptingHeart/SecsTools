@@ -1,7 +1,7 @@
-﻿import type { CeidMatchMode, RuleItem, SxFyRuleItem, TimelineItem } from './types'
+import type { CeidMatchMode, RuleItem, SxFyRuleItem, TimelineItem } from './types'
 import type { SecsLogDialect as LogDialect } from '../secs-log/types'
 import type { CeidExtractor, CeidMatchRule } from './types'
-import { legacyExtractors, parsePath } from './rules'
+import { indexDictionaries, legacyExtractors, parsePath } from './rules'
 import {
   matchHeaderLine,
   matchStandaloneSfLine,
@@ -21,14 +21,10 @@ export function analyzeLogTimelineDetailed(
   rulesList: RuleItem[],
   sxfyList: SxFyRuleItem[],
   ceidMatchMode: CeidMatchMode | CeidExtractor[] = 'S6F11',
-  customCeidRule?: CeidMatchRule
+  customCeidRule?: CeidMatchRule,
+  files?: import('./files').LogFileSource[]
 ): import('./types').LogTimelineAnalysisResult {
-  const ruleMap = new Map<string, string>()
-  rulesList.forEach(rule => {
-    if (rule.enabled !== false) {
-      ruleMap.set(rule.ceid, rule.desc)
-    }
-  })
+  const lookup = indexDictionaries(rulesList)
 
   const sxfyRuleMap = new Map<string, SxFyRuleItem[]>()
   sxfyList.forEach(rule => {
@@ -60,31 +56,39 @@ export function analyzeLogTimelineDetailed(
   }
   const paths = new Map(sxfyList.filter(rule => rule.enabled !== false && rule.keyPos)
     .map(rule => [rule.id, parsePath(rule.keyPos!)]))
-  const diagnostics: import('./types').TimelineParseDiagnostic[] = []
   const lines = splitLogLines(logContent)
-  const blocks = buildLogMessageBlocks(lines)
+  // 文件边界断开未结束的报文和独立时间头，保留合并后的全局索引。
+  const blocks = files && files.length > 1 ? files.flatMap(file => {
+    const offset = file.startLine - 1
+    return buildLogMessageBlocks(lines.slice(offset, file.endLine)).map(block => ({
+      startLine: block.startLine + offset,
+      contentStartLine: block.contentStartLine + offset,
+      endLine: block.endLine + offset
+    }))
+  }) : buildLogMessageBlocks(lines)
   let preferredDialect: LogDialect | null = null
 
   blocks.forEach((block, messageId) => {
-    const rawLines = lines.slice(block.startLine - 1, block.endLine)
     let time = ''
     let sfName = ''
     let pendingTime = ''
-    for (const rawLine of rawLines) {
-      const lineTrim = rawLine.trim()
+    for (let line = block.startLine; line <= block.endLine; line++) {
+      const lineTrim = lines[line - 1]!.trim()
       const headerMatch = matchHeaderLine(lineTrim, preferredDialect)
-      const timePrefixMatch = matchTimePrefixLine(lineTrim, preferredDialect)
-      const sfMatch = matchStandaloneSfLine(lineTrim, preferredDialect)
       if (headerMatch) {
         preferredDialect = headerMatch.dialect
         time = headerMatch.value.time
         sfName = headerMatch.value.sfName
         break
       }
+      const timePrefixMatch = matchTimePrefixLine(lineTrim, preferredDialect)
       if (timePrefixMatch) {
         preferredDialect = timePrefixMatch.dialect
         pendingTime = timePrefixMatch.value
-      } else if (sfMatch) {
+        continue
+      }
+      const sfMatch = matchStandaloneSfLine(lineTrim, preferredDialect)
+      if (sfMatch) {
         preferredDialect = sfMatch.dialect
         sfName = sfMatch.value
         time = pendingTime
@@ -103,18 +107,7 @@ export function analyzeLogTimelineDetailed(
     })
     const activeSources = sources.get(sfName)
     if (!valueSxFyRules.length && !activeSources) return
-    const parsed = parseSmlTree(rawLines.join('\n'))
-    parsed.diagnostics.forEach(diagnostic => {
-      diagnostics.push({
-        blockStartLine: block.startLine,
-        line: block.startLine + diagnostic.line - 1,
-        column: diagnostic.column,
-        sfName,
-        code: diagnostic.code,
-        severity: diagnostic.severity,
-        message: diagnostic.message
-      })
-    })
+    const parsed = parseSmlTree(lines.slice(block.startLine - 1, block.endLine).join('\n'))
     if (!summarizeSmlDiagnostics(parsed).isUsable) return
     if (activeSources) {
       const seen = new Map<string, TimelineItem>()
@@ -122,16 +115,23 @@ export function analyzeLogTimelineDetailed(
         const node = getNodeAtPath(parsed.roots, path)
         if (!node) continue
         const ceid = getNodeValueText(node).replace(/^['"]|['"]$/g, '').trim()
-        const desc = ruleMap.get(ceid)
-        if (!ceid || desc === undefined) continue
+        const entry = lookup(ceid, rule.id)
+        if (!ceid || !entry) continue
         const line = block.startLine + (node.sourceRange?.startLine ?? 1) - 1
         const source = { id: rule.id, path: rule.keyPos, line }
         const existing = seen.get(ceid)
         if (existing) {
           existing.sources?.push(source)
+          // 同报文同 CEID 仍合并。专属条目覆盖公共条目，同级按来源顺序取第一条。
+          if (!existing.dictionaryId && entry.dictionaryId) {
+            existing.dictionaryId = entry.dictionaryId
+            existing.desc = entry.desc
+            existing.line = line
+          }
           continue
         }
-        const item: TimelineItem = { messageId, time, sxFy: sfName, ceid, type: 'CEID', desc, line, sources: [source] }
+        const item: TimelineItem = { messageId, time, sxFy: sfName, ceid, type: 'CEID',
+          desc: entry.desc, dictionaryId: entry.dictionaryId, line, sources: [source] }
         timeline.push(item)
         seen.set(ceid, item)
       }
@@ -144,7 +144,7 @@ export function analyzeLogTimelineDetailed(
     })
   })
 
-  return { timeline, diagnostics, blocks, messageCount: blocks.length }
+  return { timeline, blocks }
 }
 
 export function analyzeLogTimeline(

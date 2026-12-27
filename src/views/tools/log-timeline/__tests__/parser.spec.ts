@@ -58,7 +58,6 @@ S7F20
     expect(result.timeline).toEqual([
       expect.objectContaining({ sxFy: 'S7F20', desc: 'RecipeList', ruleId: 's7f20-presence' })
     ])
-    expect(result.diagnostics).toEqual([])
   })
 
   it('still parses message bodies when an SxFy rule reads a configured path', () => {
@@ -73,22 +72,17 @@ S7F20
     const result = analyzeLogTimelineDetailed(source, [], [valueRule])
 
     expect(result.timeline).toEqual([])
-    expect(result.diagnostics).toContainEqual(expect.objectContaining({
-      sfName: 'S7F20', code: 'unclosed-list', severity: 'error'
-    }))
   })
 
-  it('returns message-level SML diagnostics without emitting values from unusable trees', () => {
+  it('keeps presence matches but skips CEID extraction for unusable trees', () => {
     const source = `01:00:00 SEND S6F11
 S6F11
 <L,2
-  <U4 1>`
+  <U4 1>
+  <U4 5>`
     const result = analyzeLogTimelineDetailed(source, ceidRules, sxfyRules)
 
-    expect(result.messageCount).toBe(1)
-    expect(result.diagnostics).toContainEqual(expect.objectContaining({
-      sfName: 'S6F11', code: 'unclosed-list', severity: 'error', line: 3
-    }))
+    expect(result.blocks).toHaveLength(1)
     expect(result.timeline).toEqual([
       expect.objectContaining({ sxFy: 'S6F11', type: 'SxFy', line: 1 })
     ])

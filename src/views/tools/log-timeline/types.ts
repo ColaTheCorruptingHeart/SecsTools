@@ -1,7 +1,6 @@
-﻿import type { LogMessageBlock } from '../secs-log/types'
+import type { LogMessageBlock } from '../secs-log/types'
 
 export type { LogMessageBlock } from '../secs-log/types'
-import type { SmlDiagnosticCode } from '../secs-log/sml'
 
 export type CeidMatchMode = 'S6F11' | 'S6F3' | 'CUSTOM'
 
@@ -22,6 +21,8 @@ export interface RuleItem {
   desc: string
   color: string
   enabled?: boolean
+  /** CEID 字典作用域。缺省值兼容旧配置并表示 Public。 */
+  dictionaryId?: string
 }
 
 export interface SxFyRuleItem {
@@ -47,6 +48,7 @@ export interface TimelineItem {
   keyValue?: string
   keyPath?: string
   sources?: { id: string; line: number; path: string }[]
+  dictionaryId?: string
   ruleId?: string
   desc: string
   line: number
@@ -54,32 +56,22 @@ export interface TimelineItem {
   rangeMarkers?: RangeMarkerKind[]
 }
 
-export interface TimelineParseDiagnostic {
-  blockStartLine: number
-  line: number
-  column: number
-  sfName: string
-  code: SmlDiagnosticCode
-  severity: 'warning' | 'error'
-  message: string
-}
-
 export interface LogTimelineAnalysisResult {
   timeline: TimelineItem[]
-  diagnostics: TimelineParseDiagnostic[]
-  messageCount: number
   blocks: LogMessageBlock[]
 }
 
 export interface LogTimelineWorkerRequest {
   logContent: string
+  files?: import('./files').LogFileSource[]
   rulesList: RuleItem[]
   sxfyList: SxFyRuleItem[]
   ceidExtractors: CeidExtractor[]
 }
 
 export type LogTimelineWorkerResponse =
-  | ({ type: 'success' } & LogTimelineAnalysisResult)
+  | ({ type: 'batch'; total: number } & LogTimelineAnalysisResult)
+  | { type: 'success' }
   | { type: 'error'; error: string }
 
 export interface ExportedMatchedBlock {
