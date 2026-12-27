@@ -3,10 +3,12 @@ import { defineConfig } from 'vite';
 import plugin from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import { latestRelease } from './src/config/releaseNotes';
+import { parseReleaseNotes } from './src/config/releaseNotes';
 
 const packageText = readFileSync(new URL('./package.json', import.meta.url), 'utf8').replace(/^\uFEFF/, '');
 const packageJson = JSON.parse(packageText) as { version: string };
+
+const [latestRelease] = parseReleaseNotes(readFileSync(new URL('./CHANGELOG.md', import.meta.url), 'utf8'));
 
 if (packageJson.version !== latestRelease.version) {
     throw new Error(
