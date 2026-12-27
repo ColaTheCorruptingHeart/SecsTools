@@ -113,6 +113,7 @@
           ref="timelinePanelRef"
           :items="filteredTimelineData"
           :visible-count="businessFilteredTimelineData.length"
+          :has-messages="!!logMessageBlocks.length"
           :selected-item-keys="selectedTimelineItemKeys"
           v-model:filters="filters"
           v-model:presets="filterPresets"
@@ -223,6 +224,7 @@
       v-model="matchedExportDialogVisible"
       :doc="logDocument" :blocks="logMessageBlocks" :files="files" :source-names="sourceNames"
       :events="businessFilteredTimelineData" :checked="checkedFilteredTimelineData"
+      :all-events="timelineData" :rules="parsedRules" :start="rangeStartBlock" :end="rangeEndBlock"
       :selected-count="selectedTimelineItemKeys.length" :log-date="logDate"
       :machine-options="rangeExportMachineOptions"
       @delete-machine-option="removeRangeExportMachineOption"
@@ -258,6 +260,7 @@ import { Bottom, CopyDocument, DArrowLeft, DArrowRight, Delete, DocumentCopy, Do
 import { EditorView, lineNumbers, Decoration } from '@codemirror/view'
 import { Compartment, EditorState, Range, Text } from '@codemirror/state'
 import TimelineExportDialog from './log-timeline/components/TimelineExportDialog.vue'
+import { snapshotRules, type RuleSnapshot } from './log-timeline/ai-package/plan'
 import { emptyFilters, filterEvents, type FilterPreset } from './log-timeline/filters'
 import { ALL_DICTIONARIES, indexDictionaries, legacyExtractors, parsePath, readRuleConfig, type DictionaryView } from './log-timeline/rules'
 import { LOG_TIMELINE_LIMITS } from './log-timeline/config'
@@ -345,6 +348,7 @@ const logFileName = ref('')
 const logDate = ref('')
 const defaultDocumentTitle = document.title
 const timelineData = shallowRef<TimelineItem[]>([])
+const parsedRules = shallowRef<RuleSnapshot>()
 const logMessageBlocks = shallowRef<LogMessageBlock[]>([])
 const files = shallowRef<LogFileSource[]>([])
 const cursorLine = ref(1)
@@ -1190,6 +1194,7 @@ const sendRecordedLogsToGeneralDiffCompare = () => {
 }
 
 const resetMessageBlocks = () => {
+  parsedRules.value = undefined
   logMessageBlocks.value = []
   clearRangeMarkers()
   clearMessageBlockFlash()
@@ -2027,6 +2032,7 @@ const clearAllData = () => {
 
 const applyRulesAndParse = () => {
   if (!logContent.value) return
+  matchedExportDialogVisible.value = false
   const currentLogContent = logContent.value
   const requestVersion = ++parseRequestVersion
   cancelAnalysis?.()
@@ -2037,12 +2043,14 @@ const applyRulesAndParse = () => {
   setTimeout(async () => {
     if (requestVersion !== parseRequestVersion) return
     try {
-      const response = await runLogTimelineWorker(createParseWorkerRequest(currentLogContent))
+      const request = createParseWorkerRequest(currentLogContent)
+      const response = await runLogTimelineWorker(request)
 
       if (requestVersion !== parseRequestVersion) {
         return
       }
 
+      parsedRules.value = snapshotRules(request)
       logMessageBlocks.value = response.blocks
       timelineData.value = response.timeline
       const selected = selectedTimelineItemKeySet.value

@@ -103,7 +103,7 @@
         已勾选 {{ selectedItemKeys.length }} · 可见 {{ visibleChecked }}
       </span>
       <el-button class="ml-auto!" :class="{ 'w-full': !selectedItemKeys.length }" type="primary" size="small"
-        :disabled="!visibleCount" aria-haspopup="dialog" @click="emit('export')">
+        :disabled="!hasMessages" aria-haspopup="dialog" @click="emit('export')">
         <el-icon class="mr-1"><Download /></el-icon>导出
       </el-button>
     </div>
@@ -164,6 +164,7 @@ const OVERSCAN_COUNT = 6
 const props = defineProps<{
   items: TimelineItem[]
   visibleCount: number
+  hasMessages: boolean
   selectedItemKeys: string[]
   events: TimelineItem[]
   sourceNames: Map<string, string>
