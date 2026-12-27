@@ -83,7 +83,7 @@ test('reaches the final event of 1,000,000 in both modes and navigates the last 
   const filtered = Date.now()
   await picker.getByRole('checkbox', { name: /S6F11 EventReport/ }).locator('..').click()
   await expect(page.getByTestId('event-count')).toHaveText('1000000 / 1000000 个事件')
-  await expect(page.getByText('导出 500000 条报文')).toBeVisible()
+  await expect(page.getByTestId('status-bar')).toContainText('500000 条命中报文')
   console.log({ openAndFilterMs: filtered - start, unionMs: Date.now() - filtered })
   await picker.getByText('完成').click()
   await page.getByRole('button', { name: '重置筛选' }).click()

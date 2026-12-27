@@ -10,7 +10,7 @@
     @dragleave.capture="handleDragLeave"
     @drop.capture="handleFileDrop"
   >
-    <WorkspaceLayout ref="workspace" :drop-target="dropTarget" @reveal="viewRef?.requestMeasure()">
+    <WorkspaceLayout ref="workspace" :search-open="search.open.value" :drop-target="dropTarget" @reveal="viewRef?.requestMeasure()">
       <template #files>
         <el-scrollbar class="text-xs">
           <h3 class="px-3 py-2 text-fg-muted border-b border-border">按文件名合并 · {{ files.length }} 个文件</h3>
@@ -26,14 +26,6 @@
         <AnalysisDock v-model:expanded="dock.expanded" v-model:maximized="dock.maximized"
           :doc="logContent ? viewRef?.state.doc : undefined" :search="search"
           :find-block="findHoveredMessageBlock" @reveal="workspace?.show('log')" />
-      </template>
-      <template #status>
-        <span>{{ files.length }} 文件</span>
-        <span>{{ logMessageBlocks.length }} 报文</span>
-        <span>{{ businessFilteredTimelineData.length }} 事件 · {{ visibleMessages }} 条命中报文</span>
-        <span v-if="currentFile" class="ml-auto truncate" :title="currentFile.name">
-          {{ currentFile.name }} · 原行 {{ cursorLine - currentFile.startLine + 1 }} · 合并行 {{ cursorLine }}
-        </span>
       </template>
       <template #rules>
         <RulesPanel
@@ -73,6 +65,15 @@
         @wheel="handleLogWheel"
       >
         <template #search><LogSearchBar :search="search" /></template>
+        <template #status>
+          <span>{{ files.length }} 文件</span>
+          <span>{{ logMessageBlocks.length }} 报文</span>
+          <span>{{ businessFilteredTimelineData.length }} 事件 · {{ visibleMessages }} 条命中报文</span>
+          <span v-if="currentFile" class="ml-auto flex min-w-0 items-center gap-1">
+            <span class="truncate" :title="currentFile.name">{{ currentFile.name }}</span>
+            <span class="shrink-0"> · 原行 {{ cursorLine - currentFile.startLine + 1 }} · 合并行 {{ cursorLine }}</span>
+          </span>
+        </template>
         <template #header-actions>
           <div class="flex items-center flex-wrap gap-1 [&_.el-button]:!ml-0">
             <el-button size="small" :disabled="!logContent" title="Ctrl+F" @click="search.show">查找</el-button>
@@ -118,24 +119,16 @@
           :focus-rules="focusRules"
           :events="timelineData"
           :source-names="sourceNames"
-          :export-count="exportCount"
           :visible-checked="checkedFilteredTimelineData.length"
-          :export-keep-time-line="exportKeepTimeLine"
-          :export-selected-only="exportSelectedOnly"
-          :can-export="canExportTimelineItems"
-          :export-loading="matchedExportHashing"
           :get-marker-color="getMarkerColor"
           :get-item-key="getTimelineItemKey"
-          @update:exportKeepTimeLine="exportKeepTimeLine = $event"
-          @update:exportSelectedOnly="exportSelectedOnly = $event"
           @toggleItemChecked="toggleTimelineItemChecked"
           @timelineContextAction="handleTimelineContextAction"
           @timelineContextMenuOpened="closeMessageBlockContextMenu"
           @collapse="collapse"
           @jump="jumpToLine"
           @flash-message-block="flashMessageBlockByLine"
-          @exportLogs="exportMatchedLogs"
-          @exportCommandSet="exportMatchedCommandSet"
+          @export="matchedExportDialogVisible = true"
         />
       </template>
     </WorkspaceLayout>
@@ -225,17 +218,15 @@
       @confirm="confirmRangeExport"
     />
 
-    <ExportFileNameDialog
+    <TimelineExportDialog
+      v-if="logDocument"
       v-model="matchedExportDialogVisible"
-      :title="matchedExportKind === 'logs' ? '导出命中报文' : '导出报文集'"
+      :doc="logDocument" :blocks="logMessageBlocks" :files="files" :source-names="sourceNames"
+      :events="businessFilteredTimelineData" :checked="checkedFilteredTimelineData"
+      :selected-count="selectedTimelineItemKeys.length" :log-date="logDate"
       :machine-options="rangeExportMachineOptions"
-      :fallback-segment="matchedExportKind === 'logs' ? 'timeline-hits' : 'timeline-command-set'"
-      :log-date="logDate"
-      :content-hash="matchedExportContentHash"
-      :extension="matchedExportKind === 'logs' ? 'log' : 'zip'"
-      :confirm-label="matchedExportKind === 'logs' ? '导出日志' : '导出压缩包'"
-      @deleteMachineOption="removeRangeExportMachineOption"
-      @confirm="confirmMatchedExport"
+      @delete-machine-option="removeRangeExportMachineOption"
+      @download="downloadTimelineExport"
     />
 
     <ExportFileNameDialog
@@ -266,11 +257,11 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Bottom, CopyDocument, DArrowLeft, DArrowRight, Delete, DocumentCopy, Download, SetUp, Top } from '@element-plus/icons-vue'
 import { EditorView, lineNumbers, Decoration } from '@codemirror/view'
 import { Compartment, EditorState, Range, Text } from '@codemirror/state'
-import JSZip from 'jszip'
+import TimelineExportDialog from './log-timeline/components/TimelineExportDialog.vue'
 import { emptyFilters, filterEvents, type FilterPreset } from './log-timeline/filters'
 import { ALL_DICTIONARIES, indexDictionaries, legacyExtractors, parsePath, readRuleConfig, type DictionaryView } from './log-timeline/rules'
 import { LOG_TIMELINE_LIMITS } from './log-timeline/config'
-import { buildCommandFileBaseName, buildExportedMatchedBlocks, buildUniqueFileName } from './log-timeline/exporters'
+import { countMessages } from './log-timeline/exporters'
 import { readAndMergeLogFiles, sourceAt, type LogFileSource } from './log-timeline/files'
 import { buildLogDocument } from './log-timeline/logDocument'
 import { collectBatch } from './log-timeline/workerBatches'
@@ -288,7 +279,6 @@ import {
 } from './log-timeline/rangeExport'
 import type {
   CeidExtractor,
-  ExportedMatchedBlock,
   LogMessageBlock,
   RuleItem,
   SxFyRuleItem,
@@ -364,8 +354,6 @@ const scrollInfo = ref({ bottomOffset: 0 })
 const recordedDiffLeftText = ref('')
 const recordedDiffRightText = ref('')
 const dropTarget = ref<'logs' | 'rules'>()
-const exportKeepTimeLine = ref(true)
-const exportSelectedOnly = ref(false)
 const selectedTimelineItemKeys = ref<string[]>([])
 const lastSelectedTimelineItemKey = ref<string | null>(null)
 const messageBlockContextMenu = ref<{
@@ -392,29 +380,13 @@ const rangeExportContent = ref('')
 const rangeExportContentHash = ref('')
 const rangeExportHashing = ref(false)
 let rangeExportHashRequestVersion = 0
-type MatchedExportKind = 'logs' | 'command-set'
-const matchedExportKind = ref<MatchedExportKind>('logs')
 const matchedExportDialogVisible = ref(false)
-const matchedExportBlocks = ref<ExportedMatchedBlock[]>([])
-const matchedExportContent = ref('')
-const matchedExportContentHash = ref('')
-const matchedExportHashing = ref(false)
-let matchedExportHashRequestVersion = 0
 const ruleExportDialogVisible = ref(false)
 const ruleExportContent = ref('')
 const ruleExportContentHash = ref('')
 const ruleExportTimestamp = ref('')
 const ruleExportHashing = ref(false)
 let ruleExportHashRequestVersion = 0
-
-const resetMatchedExportState = () => {
-  matchedExportHashRequestVersion += 1
-  matchedExportDialogVisible.value = false
-  matchedExportBlocks.value = []
-  matchedExportContent.value = ''
-  matchedExportContentHash.value = ''
-  matchedExportHashing.value = false
-}
 
 const resetRuleExportState = () => {
   ruleExportHashRequestVersion += 1
@@ -433,7 +405,7 @@ const resetRangeExportState = () => {
   rangeExportContent.value = ''
   rangeExportContentHash.value = ''
   rangeExportHashing.value = false
-  resetMatchedExportState()
+  matchedExportDialogVisible.value = false
   resetRuleExportState()
 }
 
@@ -553,16 +525,6 @@ const businessFilteredTimelineData = computed(() => {
   return baseEvents.value.filter(item => item.messageId != null && hits[item.messageId])
 })
 
-// 解析和筛选保留报文顺序，相邻事件共用一个报文，不需要构建几十万项的 Set。
-function countMessages(items: TimelineItem[]) {
-  let count = 0
-  let previous: number | undefined
-  for (const item of items) {
-    if (item.messageId !== previous) count++
-    previous = item.messageId
-  }
-  return count
-}
 const visibleMessages = computed(() => countMessages(businessFilteredTimelineData.value))
 
 const filteredTimelineData = computed(() =>
@@ -650,18 +612,6 @@ const checkedFilteredTimelineData = computed(() => {
   return businessFilteredTimelineData.value.filter(item => {
     return selectedTimelineItemKeySet.value.has(getTimelineItemKey(item))
   })
-})
-
-const exportTimelineItems = computed(() => {
-  return exportSelectedOnly.value ? checkedFilteredTimelineData.value : businessFilteredTimelineData.value
-})
-
-const exportCount = computed(() => exportSelectedOnly.value
-  ? countMessages(checkedFilteredTimelineData.value)
-  : visibleMessages.value)
-
-const canExportTimelineItems = computed(() => {
-  return Boolean(logContent.value && exportTimelineItems.value.length)
 })
 
 const toggleTimelineItemChecked = ({ key, checked, shiftKey }: { key: string, checked: boolean, shiftKey: boolean }) => {
@@ -1599,112 +1549,9 @@ const removeRangeExportMachineOption = (machineId: string) => {
   rangeExportMachineOptions.value = savedSettings.machineIds
 }
 
-const getExportCandidateTimelineItems = () => {
-  if (!logContent.value) {
-    ElMessage.warning('请先加载日志文件')
-    return null
-  }
-
-  if (!businessFilteredTimelineData.value.length) {
-    ElMessage.warning('当前没有可导出的命中记录')
-    return null
-  }
-
-  if (exportSelectedOnly.value && !checkedFilteredTimelineData.value.length) {
-    ElMessage.warning('当前没有已勾选的命中记录')
-    return null
-  }
-
-  return exportTimelineItems.value
-}
-
-const prepareMatchedExport = async (kind: MatchedExportKind) => {
-  const exportItems = getExportCandidateTimelineItems()
-  if (!logContent.value || !exportItems) {
-    return
-  }
-
-  const exportedBlocks = buildExportedMatchedBlocks(logContent.value, exportItems, exportKeepTimeLine.value, logMessageBlocks.value)
-
-  if (!exportedBlocks.length) {
-    ElMessage.warning('未能根据命中记录定位到完整报文')
-    return
-  }
-
-  const exportContent = `${exportedBlocks.map(block => block.text).join('\n\n')}\n`
-  const requestVersion = ++matchedExportHashRequestVersion
-  matchedExportHashing.value = true
-
-  try {
-    const contentHash = await createRangeExportContentHash(exportContent)
-    if (requestVersion !== matchedExportHashRequestVersion) {
-      return
-    }
-
-    matchedExportKind.value = kind
-    matchedExportBlocks.value = exportedBlocks
-    matchedExportContent.value = exportContent
-    matchedExportContentHash.value = contentHash
-    matchedExportDialogVisible.value = true
-  } catch (error: unknown) {
-    ElMessage.error(`生成导出文件信息失败: ${getErrorMessage(error)}`)
-  } finally {
-    if (requestVersion === matchedExportHashRequestVersion) {
-      matchedExportHashing.value = false
-    }
-  }
-}
-
-const exportMatchedLogs = () => {
-  void prepareMatchedExport('logs')
-}
-
-const exportMatchedCommandSet = () => {
-  void prepareMatchedExport('command-set')
-}
-
-const confirmMatchedExport = async ({ machineId, batchId }: { machineId: string, batchId: string }) => {
-  if (!matchedExportContent.value || !matchedExportBlocks.value.length || !matchedExportContentHash.value) {
-    ElMessage.warning('导出信息已失效，请重新选择命中报文')
-    matchedExportDialogVisible.value = false
-    return
-  }
-
-  const isCommandSet = matchedExportKind.value === 'command-set'
-  const fileName = buildStructuredExportFileName({
-    machineId,
-    batchId,
-    fallbackSegment: isCommandSet ? 'timeline-command-set' : 'timeline-hits',
-    logDate: logDate.value,
-    contentHash: matchedExportContentHash.value,
-    extension: isCommandSet ? 'zip' : 'log'
-  })
-  const savedSettings = saveRangeExportMachineSettings(machineId, rangeExportMachineOptions.value)
-  rangeExportMachineOptions.value = savedSettings.machineIds
-
-  if (!isCommandSet) {
-    downloadTextFile(matchedExportContent.value, fileName)
-    matchedExportDialogVisible.value = false
-    ElMessage.success(`已导出 ${matchedExportBlocks.value.length} 条去重后的完整报文`)
-    return
-  }
-
-  const zip = new JSZip()
-  const nameCounter = new Map<string, number>()
-  matchedExportBlocks.value.forEach(block => {
-    const baseName = buildCommandFileBaseName(block)
-    const commandFileName = buildUniqueFileName(baseName, nameCounter)
-    zip.file(commandFileName, `${block.text}\n`)
-  })
-
-  try {
-    const zipBlob = await zip.generateAsync({ type: 'blob' })
-    downloadBlobFile(zipBlob, fileName)
-    matchedExportDialogVisible.value = false
-    ElMessage.success(`已导出 ${matchedExportBlocks.value.length} 条报文集报文压缩包`)
-  } catch (error: unknown) {
-    ElMessage.error(`导出报文集失败: ${getErrorMessage(error)}`)
-  }
+const downloadTimelineExport = (blob: Blob, fileName: string, machineId: string) => {
+  downloadBlobFile(blob, fileName)
+  rangeExportMachineOptions.value = saveRangeExportMachineSettings(machineId, rangeExportMachineOptions.value).machineIds
 }
 
 // Scrollbar calculations
@@ -1927,11 +1774,11 @@ const importLogFiles = (incoming: File[]) => {
       logFileName.value = firstFileName
       logDate.value = firstFileDate
 
-      if (fileCount > 1) {
-        ElMessage.success(`已按文件名顺序加载并拼接 ${fileCount} 个日志文件`)
-      } else {
-        ElMessage.success('日志文件加载完成')
-      }
+      ElMessage.success({
+        message: fileCount > 1 ? `已按文件名顺序加载并拼接 ${fileCount} 个日志文件` : '日志文件加载完成',
+        customClass: 'pointer-events-none',
+        duration: 1500
+      })
 
       applyRulesAndParse()
     } catch (err: unknown) {
@@ -2068,7 +1915,7 @@ async function importRuleFile(file: File) {
     dictionary.value = ALL_DICTIONARIES
     rulesList.value = data.ceidRules
     sxfyList.value = data.sxfyRules
-    ElMessage.success('配置导入成功')
+    ElMessage.success({ message: '配置导入成功', customClass: 'pointer-events-none', duration: 1500 })
     if (logContent.value) applyRulesAndParse()
   } catch (err: unknown) {
     if (version === parseRequestVersion && request === ruleImportVersion) {
@@ -2164,7 +2011,6 @@ const clearAllData = () => {
     timelineData.value = []
     selectedTimelineItemKeys.value = []
     lastSelectedTimelineItemKey.value = null
-    exportSelectedOnly.value = false
     filters.value = emptyFilters()
     clearRecordedDiffLogs()
     clearRangeMarkers()

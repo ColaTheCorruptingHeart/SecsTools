@@ -26,18 +26,35 @@ test('groups search results and jumps to hits in different messages', async ({ p
 
 test('only offers search results and omits diagnostics for malformed messages', async ({ page }) => {
   const dock = page.getByRole('region', { name: '分析面板' })
+  const log = page.getByTestId('log-pane')
+  const fullHeight = (await log.boundingBox())!.height
+  await expect(dock).toBeHidden()
+  await page.getByRole('button', { name: '查找' }).click()
   await expect(dock.getByRole('button')).toHaveCount(2)
   await expect(dock.getByRole('button', { name: '搜索结果' })).toBeVisible()
+  await dock.getByText('搜索结果').click()
+  await dock.getByTitle('最大化面板').click()
+  await dock.getByTitle('还原面板').press('Escape')
+  await expect(dock).toBeHidden()
+  await expect(page.getByRole('separator', { name: '分析面板高度' })).toBeHidden()
+  expect((await log.boundingBox())!.height).toBe(fullHeight)
+  await page.keyboard.press('Control+f')
+  await expect(dock.getByTitle('最大化面板')).toBeVisible()
+  await page.getByRole('button', { name: '关闭搜索' }).click()
+  await expect(dock).toBeHidden()
+  await page.getByRole('button', { name: '查找' }).click()
   await page.locator('input[accept=".log,.txt"]').setInputFiles({
     name: 'broken.log', mimeType: 'text/plain', buffer: Buffer.from('10:00:00 RECV S6F11 W\n<L,1')
   })
   const status = page.getByTestId('status-bar')
+  await expect(dock).toBeHidden()
   await expect(status).toContainText('1 报文')
   await expect(status).not.toContainText('诊断')
   await expect(page.getByText(/项 SML 诊断/)).toHaveCount(0)
 })
 
 test('drags the bottom panel, restores search results and remembers the height', async ({ page }, info) => {
+  await page.getByRole('button', { name: '查找' }).click()
   const dock = page.getByRole('region', { name: '分析面板' })
   const handle = page.getByRole('separator', { name: '分析面板高度' })
   const log = page.getByTestId('log-pane')
@@ -45,7 +62,7 @@ test('drags the bottom panel, restores search results and remembers the height',
   const collapse = dock.getByRole('button', { name: '收起分析面板' })
   await expect(handle).toBeHidden()
   await expand.click()
-  await expect(dock.getByText('请先按 Ctrl+F 搜索日志')).toBeVisible()
+  await expect(dock.getByText('输入关键词后，这里会列出匹配的日志片段')).toBeVisible()
   const initial = (await dock.boundingBox())!.height
   const initialLog = (await log.boundingBox())!.height
   const box = (await handle.boundingBox())!
@@ -75,6 +92,9 @@ test('drags the bottom panel, restores search results and remembers the height',
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(handle).toHaveAttribute('aria-valuenow', String(initial + 60))
   await page.reload()
+  await expect(dock).toBeHidden()
+  await page.locator('input[accept=".log,.txt"]').setInputFiles('docs/log-timeline/mixed-events.txt')
+  await page.getByRole('button', { name: '查找' }).click()
   await expect(handle).toHaveAttribute('aria-valuenow', String(initial + 60))
   await page.getByTitle('恢复默认布局').click()
   await expect(handle).toBeHidden()
@@ -86,6 +106,9 @@ test('drags the bottom panel, restores search results and remembers the height',
   expect((await dock.boundingBox())!.height).toBe(140)
   await collapse.click()
   await page.reload()
+  await expect(dock).toBeHidden()
+  await page.locator('input[accept=".log,.txt"]').setInputFiles('docs/log-timeline/mixed-events.txt')
+  await page.getByRole('button', { name: '查找' }).click()
   await expect(expand).toBeVisible()
   await expand.click()
   await expect(handle).toHaveAttribute('aria-valuenow', '140')

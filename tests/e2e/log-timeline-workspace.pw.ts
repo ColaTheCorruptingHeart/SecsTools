@@ -2,6 +2,34 @@ import { expect, test } from '@playwright/test'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
+test('keeps the status inside the log card and matches the rule import button height', async ({ page }, info) => {
+  await page.goto('/tools/log-timeline-analyzer')
+  await page.locator('input[accept=".json"]').setInputFiles('docs/log-timeline/focus-demo-rules.json')
+  await expect(page.getByText('配置导入成功')).toBeVisible()
+  await page.locator('input[accept=".log,.txt"]').setInputFiles('docs/log-timeline/focus-demo.txt')
+  const log = page.getByTestId('log-pane')
+  const status = log.getByTestId('status-bar')
+  await expect(status).toContainText('56 事件 · 40 条命中报文')
+  await expect(status).toContainText('70 报文')
+  await expect(status).toContainText('focus-demo.txt')
+  const download = page.getByRole('button', { name: '导出', exact: true })
+  const upload = page.getByRole('button', { name: '导入规则' })
+  expect((await download.boundingBox())!.height).toBe((await upload.boundingBox())!.height)
+  await expect(page.locator('.el-message--success')).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('log-footer.png') })
+  await page.getByRole('button', { name: '查找' }).click()
+  await page.getByRole('button', { name: '搜索结果' }).click()
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(status).toBeInViewport({ ratio: 1 })
+    const card = (await log.boundingBox())!
+    const bar = (await status.boundingBox())!
+    expect(Math.abs(card.y + card.height - bar.y - bar.height)).toBeLessThanOrEqual(2)
+    expect(await status.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  await page.screenshot({ path: info.outputPath('log-footer-mobile.png') })
+})
+
 test('hides the header only on the analyzer and restores it on route changes', async ({ page }) => {
   await page.goto('/tools/log-timeline-analyzer')
   const log = page.getByTestId('log-pane')
@@ -63,7 +91,7 @@ test('resizes and collapses both sides without losing analysis state', async ({ 
   await expect(tools.getByRole('tab', { name: '规则' })).toBeFocused()
   await expect(tools.getByText('管理来源')).toBeVisible()
   await expect(page.getByText('已勾选 1 · 可见 1')).toBeVisible()
-  await expect(page.getByText('导出 1 条报文')).toBeVisible()
+  await expect(page.getByTestId('status-bar')).toContainText('1 条命中报文')
   await expect(page.locator('[data-range-markers="start"]')).toBeVisible()
   await expect(page.getByTestId('search-count')).toHaveText('4 / 4')
   await expect(page.locator('.log-match-current')).toBeInViewport()
@@ -95,16 +123,21 @@ test('moves v2 preferences with the panels and reveals the timeline on log doubl
   const tools = page.getByRole('separator', { name: '文件与规则栏宽度' })
   const bottom = page.getByRole('separator', { name: '分析面板高度' })
   await expect(tools).toHaveAttribute('aria-valuenow', '285')
-  await expect(bottom).toHaveAttribute('aria-valuenow', '212')
+  await expect(bottom).toBeHidden()
   await expect(timeline).toBeHidden()
   await page.locator('input[accept=".log,.txt"]').setInputFiles('docs/log-timeline/mixed-events.txt')
   await expect(page.locator('.el-loading-mask')).toHaveCount(0)
+  await page.getByRole('button', { name: '查找' }).click()
+  await expect(bottom).toHaveAttribute('aria-valuenow', '212')
   await page.locator('.cm-line').filter({ hasText: '10:00:02.003' }).dblclick()
   await expect(timeline).toHaveAttribute('aria-valuenow', '395')
   await expect(page.getByTestId('timeline-item').first()).toBeInViewport()
   await page.reload()
   await expect(timeline).toHaveAttribute('aria-valuenow', '395')
   await expect(tools).toHaveAttribute('aria-valuenow', '285')
+  await expect(bottom).toBeHidden()
+  await page.locator('input[accept=".log,.txt"]').setInputFiles('docs/log-timeline/mixed-events.txt')
+  await page.getByRole('button', { name: '查找' }).click()
   await expect(bottom).toHaveAttribute('aria-valuenow', '212')
 })
 

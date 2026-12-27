@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 async function loadMixedLog(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -65,6 +66,33 @@ test('supports bulk filters, source selection and validated custom paths', async
   await expect(events).toHaveCount(1)
 })
 
+test('exports checked events as separate CSV rows on a phone', async ({ page }, info) => {
+  const events = await loadMixedLog(page)
+  await events.nth(0).locator('.el-checkbox').click()
+  await events.nth(1).locator('.el-checkbox').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: '展开时间线' }).click()
+  await page.getByRole('button', { name: '导出', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '导出时间线与报文' })
+  await expect(dialog.getByTestId('export-summary')).toContainText('1 条报文')
+  await dialog.getByText('CSV', { exact: true }).click()
+  await expect(dialog.getByText('保留时间行')).toBeHidden()
+  await expect(dialog.getByTestId('export-summary')).toContainText('2 行数据')
+  await expect(dialog.getByText(/timeline-events_unknown-date_\w+\.csv/)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '导出表格' })).toBeInViewport()
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath('export-mobile.png') })
+  const downloading = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: '导出表格' }).click()
+  const download = await downloading
+  expect(download.suggestedFilename()).toMatch(/\.csv$/)
+  const rows = (await readFile(await download.path(), 'utf8')).trimEnd().split('\r\n')
+  expect(rows).toHaveLength(3)
+  expect(rows[1]).toContain('EventReport')
+  expect(rows[2]).toContain('LotStart')
+  expect(rows[2]).toContain('"mixed-events.txt","4","4"')
+})
+
 test('keeps selections after a filter removes their events', async ({ page }) => {
   const events = await loadMixedLog(page)
   await events.nth(0).locator('.el-checkbox').click()
@@ -72,8 +100,14 @@ test('keeps selections after a filter removes their events', async ({ page }) =>
   await events.nth(3).locator('.el-checkbox').click()
   await facet(page, 'sxFy', 'S6F11')
   await expect(page.getByText('已勾选 3 · 可见 2')).toBeVisible()
-  await page.getByText('只导出已勾选报文').click()
-  await expect(page.getByText('导出 1 条报文')).toBeVisible()
+  await page.getByRole('button', { name: '导出', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '导出时间线与报文' })
+  await expect(dialog.getByRole('radio', { name: /仅已勾选/ })).toBeChecked()
+  await expect(dialog).toContainText('有 1 个勾选事件被筛选隐藏')
+  await expect(dialog.getByTestId('export-summary')).toContainText('1 条报文')
+  await dialog.getByText('当前筛选结果').click()
+  await expect(dialog.getByTestId('export-summary')).toContainText('2 条报文')
+  await dialog.getByRole('button', { name: '取消' }).click()
   await page.getByRole('button', { name: '重置筛选' }).click()
   await expect(page.getByText('已勾选 3 · 可见 3')).toBeVisible()
 })
@@ -109,11 +143,11 @@ test('combines SxFy rules and CEID sources, scopes keys and reuses presets', asy
   await picker.getByLabel('搜索关注事件').fill('EventReport')
   await picker.getByRole('button', { name: '全选', exact: true }).first().click()
   await expect(events).toHaveCount(4)
-  await expect(page.getByText('导出 3 条报文')).toBeVisible()
+  await expect(page.getByTestId('status-bar')).toContainText('3 条命中报文')
   await picker.getByText('完成').click()
   await facet(page, 'sxFy', 'S6F11')
   await expect(events).toHaveText([/EventReport/, /LotStart/, /EventReport/])
-  await expect(page.getByText('导出 2 条报文')).toBeVisible()
+  await expect(page.getByTestId('status-bar')).toContainText('2 条命中报文')
   await page.getByRole('button', { name: '预设', exact: true }).click()
   await page.getByLabel('筛选预设名称').fill('关注测试')
   await page.getByRole('button', { name: '保存当前' }).click()
@@ -182,7 +216,7 @@ test('restores a rule-local key and a CEID across files without persisting log d
 
 test('combines independent filters, scopes search and counts export blocks', async ({ page }, info) => {
   const events = await loadMixedLog(page)
-  await expect(page.getByText('导出 5 条报文')).toBeVisible()
+  await expect(page.getByTestId('status-bar')).toContainText('5 条命中报文')
   await facet(page, 'sxFy', 'S6F11', 'S6F3')
   await expect(events).toHaveCount(4)
   await page.getByRole('button', { name: '查找' }).click()
@@ -191,7 +225,7 @@ test('combines independent filters, scopes search and counts export blocks', asy
   await expect(page.getByTestId('search-count')).toHaveText('1 / 2')
   await page.getByLabel('仅显示命中报文').check()
   await expect(events).toHaveCount(2)
-  await expect(page.getByText('导出 1 条报文')).toBeVisible()
+  await expect(page.getByTestId('status-bar')).toContainText('1 条命中报文')
   await page.screenshot({ path: info.outputPath('analysis.png') })
   await page.getByRole('button', { name: '关闭搜索' }).click()
   await facet(page, 'ceid', '1001')
@@ -212,7 +246,7 @@ test('uses navigation-only boundaries for excluded messages and supports mobile 
   }
   await facet(page, 'sxFy', 'S6F3')
   await expect(page.locator('[data-timeline-item-type="RangeMarker"]')).toHaveCount(2)
-  await expect(page.getByText('导出 1 条报文')).toBeVisible()
+  await expect(page.getByTestId('status-bar')).toContainText('1 条命中报文')
   // 窄屏下成功提示会遮住查找按钮，鼠标停留在提示上会暂停它的消失计时。
   await page.mouse.move(10, 300)
   await expect(page.locator('.el-message--success')).toHaveCount(0)

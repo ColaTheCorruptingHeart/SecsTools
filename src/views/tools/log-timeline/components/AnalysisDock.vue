@@ -1,6 +1,6 @@
 <template>
   <section class="dock flex flex-col min-w-0 text-xs bg-surface border border-border rounded-lg overflow-hidden"
-    :class="{ 'h-full': expanded }" aria-label="分析面板">
+    :class="{ 'h-full': expanded }" aria-label="分析面板" @keydown.esc.stop.prevent="search.close">
     <div class="flex items-center shrink-0 bg-fill-light" :class="{ 'border-b border-border': expanded }">
       <button type="button" class="mr-auto" :aria-pressed="expanded" @click="toggle">搜索结果</button>
       <button v-if="expanded" :aria-label="maximized ? '还原面板' : '最大化面板'"
@@ -13,7 +13,7 @@
     </div>
     <div v-if="expanded" class="min-h-0 flex-1">
       <div v-if="!result.count" class="p-3">
-        {{ search.busy.value ? '搜索中…' : search.error.value || (search.active.value ? '没有匹配的文本' : '请先按 Ctrl+F 搜索日志') }}
+        {{ search.busy.value ? '搜索中…' : search.error.value || (search.active.value ? '没有匹配的文本' : '输入关键词后，这里会列出匹配的日志片段') }}
       </div>
       <VirtualRows v-else :count="result.count" :height="32" :current="current" :row-at="preview" v-slot="{ index, row }">
         <button class="result-row" :class="{ grouped: row.first }"
@@ -75,11 +75,6 @@ function preview(index: number) {
     after: doc.sliceString(to, Math.max(to, Math.min(to + 90, line.to)))
   }
 }
-watch(() => props.doc, doc => {
-  if (!doc) {
-    expanded.value = maximized.value = false
-  }
-})
 </script>
 
 <style scoped>

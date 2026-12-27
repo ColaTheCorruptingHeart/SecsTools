@@ -3,42 +3,46 @@
     v-model="visibleModel"
     :title="title"
     width="min(520px, calc(100vw - 32px))"
+    :align-center="!!$slots.default"
     destroy-on-close
   >
-    <el-form label-position="top" class="export-file-name-form" @submit.prevent="confirmExport">
-      <el-form-item :label="machineLabel">
-        <el-select
-          v-model="machineId"
-          class="w-full"
-          clearable
-          filterable
-          allow-create
-          default-first-option
-          :placeholder="machinePlaceholder"
-        >
-          <el-option v-for="option in machineOptions" :key="option" :label="option" :value="option">
-            <div class="flex min-w-0 items-center justify-between gap-2">
-              <span class="truncate">{{ option }}</span>
-              <button
-                type="button"
-                class="flex h-6 w-6 shrink-0 items-center justify-center text-fg-placeholder transition-colors hover:text-danger"
-                :title="`删除${machineLabel} ${option}`"
-                :aria-label="`删除${machineLabel} ${option}`"
-                @mousedown.prevent.stop
-                @click.prevent.stop="removeMachineOption(option)"
-              >
-                <el-icon><Delete /></el-icon>
-              </button>
-            </div>
-          </el-option>
-        </el-select>
-      </el-form-item>
+    <el-form label-position="top" class="export-file-name-form" :disabled="saving" @submit.prevent="confirmExport">
+      <slot />
+      <div :class="{ 'grid gap-x-3 sm:grid-cols-2': $slots.default }">
+        <el-form-item :label="machineLabel">
+          <el-select
+            v-model="machineId"
+            class="w-full"
+            clearable
+            filterable
+            allow-create
+            default-first-option
+            :placeholder="machinePlaceholder"
+          >
+            <el-option v-for="option in machineOptions" :key="option" :label="option" :value="option">
+              <div class="flex min-w-0 items-center justify-between gap-2">
+                <span class="truncate">{{ option }}</span>
+                <button
+                  type="button"
+                  class="flex h-6 w-6 shrink-0 items-center justify-center text-fg-placeholder transition-colors hover:text-danger"
+                  :title="`删除${machineLabel} ${option}`"
+                  :aria-label="`删除${machineLabel} ${option}`"
+                  @mousedown.prevent.stop
+                  @click.prevent.stop="removeMachineOption(option)"
+                >
+                  <el-icon><Delete /></el-icon>
+                </button>
+              </div>
+            </el-option>
+          </el-select>
+        </el-form-item>
 
-      <el-form-item v-if="!machineOnly" label="批次号">
-        <el-input v-model="batchId" clearable :placeholder="`可选，留空时使用 ${fallbackSegment}`" />
-      </el-form-item>
+        <el-form-item v-if="!machineOnly" label="批次号">
+          <el-input v-model="batchId" clearable :placeholder="`可选，留空时使用 ${fallbackSegment}`" />
+        </el-form-item>
+      </div>
 
-      <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+      <div v-if="!$slots.default" class="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
         <el-form-item :label="dateLabel">
           <el-input :model-value="logDate || 'unknown-date'" readonly />
         </el-form-item>
@@ -53,14 +57,14 @@
           class="w-full overflow-hidden rounded border border-border bg-fill-light px-3 py-2 font-mono text-xs leading-5 text-fg-regular"
           :title="fileNamePreview"
         >
-          <span class="block truncate">{{ fileNamePreview }}</span>
+          <span class="block break-all" aria-live="polite">{{ previewStatus || fileNamePreview }}</span>
         </div>
       </el-form-item>
     </el-form>
 
     <template #footer>
       <el-button @click="visibleModel = false">取消</el-button>
-      <el-button type="primary" @click="confirmExport">{{ confirmLabel }}</el-button>
+      <el-button type="primary" :loading="saving" :disabled="!!previewStatus" @click="confirmExport">{{ confirmLabel }}</el-button>
     </template>
   </el-dialog>
 </template>
@@ -79,6 +83,8 @@ const props = withDefaults(defineProps<{
   contentHash: string
   extension: string
   confirmLabel?: string
+  previewStatus?: string
+  saving?: boolean
   machineOnly?: boolean
   machineLabel?: string
   machinePlaceholder?: string
@@ -93,7 +99,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  confirm: [value: { machineId: string, batchId: string }]
+  confirm: [value: { machineId: string, batchId: string, fileName: string }]
   deleteMachineOption: [machineId: string]
 }>()
 
@@ -133,7 +139,9 @@ const removeMachineOption = (option: string) => {
 }
 
 const confirmExport = () => {
+  if (props.previewStatus || props.saving) return
   emit('confirm', {
+    fileName: fileNamePreview.value,
     machineId: machineId.value.trim(),
     batchId: props.machineOnly ? '' : batchId.value.trim()
   })

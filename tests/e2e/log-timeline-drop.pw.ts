@@ -38,6 +38,7 @@ test('limits drag feedback and imports to the active rule card and log viewer', 
   await expect(page.getByText(/读取配置文件失败/)).toBeVisible()
   await page.getByRole('tab', { name: '文件', exact: true }).click()
   const files = page.getByRole('tabpanel', { name: '文件' })
+  await page.getByRole('button', { name: '查找' }).click()
   const dock = page.getByRole('region', { name: '分析面板' })
   for (const other of [files, count, dock]) {
     await other.dispatchEvent('dragover', text)

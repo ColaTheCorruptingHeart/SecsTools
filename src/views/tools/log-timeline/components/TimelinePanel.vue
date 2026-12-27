@@ -98,25 +98,14 @@
       </div>
     </el-scrollbar>
 
-    <div class="p-2 border-t border-border flex-none flex flex-col gap-2 bg-fill-light">
-      <div class="flex items-center justify-between text-xs text-fg-muted">
-        <span>已勾选 {{ selectedItemKeys.length }} · 可见 {{ visibleChecked }}</span>
-        <span>导出 {{ exportCount }} 条报文</span>
-      </div>
-      <div class="flex items-center gap-4 flex-wrap">
-        <el-checkbox v-model="exportKeepTimeLineModel" size="small">保留时间行</el-checkbox>
-        <el-checkbox v-model="exportSelectedOnlyModel" size="small">只导出已勾选报文</el-checkbox>
-      </div>
-      <div class="flex gap-2">
-        <el-button class="ml-0! flex-1" size="small" type="primary" :loading="exportLoading" :disabled="!canExport || exportLoading" @click="emit('exportLogs')">
-          <el-icon class="mr-1"><Download /></el-icon>
-          导出命中报文
-        </el-button>
-        <el-button class="ml-0! flex-1" size="small" plain :loading="exportLoading" :disabled="!canExport || exportLoading" @click="emit('exportCommandSet')">
-          <el-icon class="mr-1"><Download /></el-icon>
-          导出报文集
-        </el-button>
-      </div>
+    <div class="p-2 border-t border-border flex items-center gap-2 shrink-0">
+      <span v-if="selectedItemKeys.length" class="text-xs text-fg-muted tabular-nums">
+        已勾选 {{ selectedItemKeys.length }} · 可见 {{ visibleChecked }}
+      </span>
+      <el-button class="ml-auto!" :class="{ 'w-full': !selectedItemKeys.length }" type="primary" size="small"
+        :disabled="!visibleCount" aria-haspopup="dialog" @click="emit('export')">
+        <el-icon class="mr-1"><Download /></el-icon>导出
+      </el-button>
     </div>
 
     <div
@@ -180,11 +169,6 @@ const props = defineProps<{
   sourceNames: Map<string, string>
   focusRules: FocusRules
   visibleChecked: number
-  exportCount: number
-  exportKeepTimeLine: boolean
-  exportSelectedOnly: boolean
-  canExport: boolean
-  exportLoading: boolean
   getMarkerColor: (item: TimelineItem) => string
   getItemKey: (item: TimelineItem) => string
 }>()
@@ -196,10 +180,7 @@ const emit = defineEmits<{
   toggleItemChecked: [payload: { key: string, checked: boolean, shiftKey: boolean }]
   timelineContextAction: [payload: { action: 'selectAll' | 'clearAll' | 'selectSameSxFy' | 'selectSameCeid', key?: string }]
   timelineContextMenuOpened: []
-  exportLogs: []
-  exportCommandSet: []
-  'update:exportKeepTimeLine': [value: boolean]
-  'update:exportSelectedOnly': [value: boolean]
+  export: []
 }>()
 
 const selectedItemKeySet = computed(() => {
@@ -552,20 +533,6 @@ defineExpose({
 
 const filters = defineModel<Filters>('filters', { required: true })
 const presets = defineModel<FilterPreset[]>('presets', { required: true })
-
-const exportKeepTimeLineModel = computed({
-  get: () => props.exportKeepTimeLine,
-  set: (value: boolean) => {
-    emit('update:exportKeepTimeLine', value)
-  }
-})
-
-const exportSelectedOnlyModel = computed({
-  get: () => props.exportSelectedOnly,
-  set: (value: boolean) => {
-    emit('update:exportSelectedOnly', value)
-  }
-})
 </script>
 
 <style scoped>

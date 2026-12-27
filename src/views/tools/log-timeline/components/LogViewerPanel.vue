@@ -38,6 +38,10 @@
 
       <slot name="body-actions"></slot>
     </div>
+    <footer class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-border bg-fill-light px-3 py-1.5 text-xs text-fg-muted tabular-nums"
+      data-testid="status-bar">
+      <slot name="status" />
+    </footer>
   </div>
 </template>
 

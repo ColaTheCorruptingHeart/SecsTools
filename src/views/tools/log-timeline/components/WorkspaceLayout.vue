@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-col flex-1 min-h-0 min-w-0 gap-1">
+  <div class="flex flex-col flex-1 min-h-0 min-w-0">
     <div ref="root" class="relative flex flex-1 min-h-0">
       <aside v-show="logVisible || leftVisible" class="side" aria-label="文件与规则面板"
         :data-file-drop="leftVisible && selected === 'rules' ? 'rules' : undefined"
@@ -57,16 +57,18 @@
             <span>松开以导入日志 <small>一个或多个 .log、.txt 文件</small></span>
           </div>
         </div>
-        <div v-if="expanded && !dock.maximized" class="splitter horizontal" :style="{ height: gutter + 'px' }"
-          tabindex="0" role="separator" aria-orientation="horizontal" aria-label="分析面板高度"
-          :aria-valuemin="minimum.bottom" :aria-valuemax="max.bottom" :aria-valuenow="sizes.bottom"
-          @pointerdown="start($event, 'bottom')" @pointermove="move" @lostpointercapture="stop"
-          @keydown="adjust($event, 'bottom')" />
-        <div class="flex-none" :class="{ 'absolute inset-0 z-50': dock.maximized }"
-          :style="{ height: expanded && !dock.maximized ? sizes.bottom + 'px' : undefined,
-            marginTop: expanded ? 0 : railGap + 'px' }">
-          <slot name="bottom" :dock="dock" />
-        </div>
+        <template v-if="searchOpen">
+          <div v-if="expanded && !dock.maximized" class="splitter horizontal" :style="{ height: gutter + 'px' }"
+            tabindex="0" role="separator" aria-orientation="horizontal" aria-label="分析面板高度"
+            :aria-valuemin="minimum.bottom" :aria-valuemax="max.bottom" :aria-valuenow="sizes.bottom"
+            @pointerdown="start($event, 'bottom')" @pointermove="move" @lostpointercapture="stop"
+            @keydown="adjust($event, 'bottom')" />
+          <div class="flex-none" :class="{ 'absolute inset-0 z-50': dock.maximized }"
+            :style="{ height: expanded && !dock.maximized ? sizes.bottom + 'px' : undefined,
+              marginTop: expanded ? 0 : railGap + 'px' }">
+            <slot name="bottom" :dock="dock" />
+          </div>
+        </template>
       </div>
 
       <aside v-show="logVisible || rightVisible" class="side order-3" aria-label="时间线面板"
@@ -81,9 +83,6 @@
         </div>
       </aside>
     </div>
-    <footer class="flex items-center flex-wrap gap-x-3 px-2 text-xs text-fg-muted tabular-nums" data-testid="status-bar">
-      <slot name="status" />
-    </footer>
   </div>
 </template>
 
@@ -92,12 +91,13 @@ import { reactive, ref, watch } from 'vue'
 import { DArrowLeft, FolderOpened, Operation, Timer, RefreshLeft } from '@element-plus/icons-vue'
 import { useWorkspaceLayout } from '../useWorkspaceLayout'
 
-defineProps<{ dropTarget?: 'logs' | 'rules' }>()
+const props = defineProps<{ dropTarget?: 'logs' | 'rules', searchOpen: boolean }>()
 const root = ref<HTMLElement>()
 const sides = ['left', 'right'] as const
 const { narrow, leftVisible, rightVisible, logVisible, expanded, sizes, minimum, max, gutter, railGap, show, collapse, reset,
   start, move, stop, adjust } = useWorkspaceLayout(root)
 const dock = reactive({ expanded, maximized: false })
+watch(() => props.searchOpen, open => { if (!open) dock.maximized = false })
 const tabs = [
   { id: 'files', label: '文件', icon: FolderOpened },
   { id: 'rules', label: '规则', icon: Operation }
