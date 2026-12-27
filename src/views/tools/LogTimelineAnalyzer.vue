@@ -1762,7 +1762,18 @@ const baseTheme = EditorView.theme({
   },
   ".cm-log-hover-block": {
     backgroundColor: 'var(--el-color-primary-light-9) !important',
-    boxShadow: 'inset 3px 0 0 var(--el-color-primary)'
+    backgroundImage: 'linear-gradient(to right, var(--el-color-primary) 3px, transparent 3px)',
+    position: 'relative'
+  },
+  // 缩放时相邻行可能落在小数像素上。只在报文内部衔接背景，保留文件分界的伪元素。
+  ".cm-log-hover-block + .cm-log-hover-block:not(.cm-file-boundary)::before": {
+    content: '""',
+    position: 'absolute',
+    inset: '-1px 0 auto',
+    height: '2px',
+    background: 'inherit',
+    boxShadow: 'inherit',
+    pointerEvents: 'none'
   },
   ".cm-selectionLayer": {
     zIndex: '100 !important',
