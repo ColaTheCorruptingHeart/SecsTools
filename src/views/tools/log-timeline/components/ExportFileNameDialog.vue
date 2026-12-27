@@ -2,11 +2,11 @@
   <el-dialog
     v-model="visibleModel"
     :title="title"
-    width="min(520px, calc(100vw - 32px))"
+    :width="expanded ? 'min(620px, calc(100vw - 32px))' : 'min(520px, calc(100vw - 32px))'"
     :align-center="!!$slots.default"
     destroy-on-close
   >
-    <el-form label-position="top" class="export-file-name-form" :disabled="saving" @submit.prevent="confirmExport">
+    <el-form label-position="top" class="export-file-name-form" :class="{ expanded }" :disabled="saving" @submit.prevent="confirmExport">
       <slot />
       <div :class="{ 'grid gap-x-3 sm:grid-cols-2': $slots.default }">
         <el-form-item :label="machineLabel">
@@ -63,6 +63,7 @@
     </el-form>
 
     <template #footer>
+      <span v-if="progress" class="export-progress" role="status">{{ progress }}</span>
       <el-button @click="visibleModel = false">取消</el-button>
       <el-button type="primary" :loading="saving" :disabled="!!previewStatus" @click="confirmExport">{{ confirmLabel }}</el-button>
     </template>
@@ -84,7 +85,9 @@ const props = withDefaults(defineProps<{
   extension: string
   confirmLabel?: string
   previewStatus?: string
+  progress?: string
   saving?: boolean
+  expanded?: boolean
   machineOnly?: boolean
   machineLabel?: string
   machinePlaceholder?: string
@@ -149,6 +152,18 @@ const confirmExport = () => {
 </script>
 
 <style scoped>
+.export-progress {
+  float: left;
+  max-width: calc(100% - 202px);
+  color: var(--el-color-primary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 32px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.expanded { max-height: calc(100dvh - 160px); overflow-y: auto; padding: 0 6px 0 2px; }
 .export-file-name-form :deep(.el-form-item__label) {
   color: var(--el-text-color-regular);
   font-size: 13px;
