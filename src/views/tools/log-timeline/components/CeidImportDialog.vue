@@ -1,14 +1,18 @@
-﻿<template>
+<template>
   <el-dialog v-model="visibleModel" title="导入 CEID 匹配规则" width="500px">
     <div class="mb-2 text-sm text-fg-muted">
-      请输入或粘贴 CEID 对应规则，格式为 每行：<code>CEID=描述</code>
+      导入到 <strong class="text-primary">{{ dictionaryName }}</strong> 字典，每行填写 <code>CEID=描述</code>。已有条目不会被覆盖。
     </div>
-    <el-input
-      v-model="textModel"
-      type="textarea"
-      :rows="8"
-      placeholder="例如：&#10;2300=MappingEnd&#10;700=PrJobCreated"
-    />
+    <el-scrollbar max-height="40vh">
+      <el-input
+        v-model="textModel"
+        type="textarea"
+        :autosize="{ minRows: 8 }"
+        resize="none"
+        aria-label="CEID 条目"
+        placeholder="例如：&#10;2300=MappingEnd&#10;700=PrJobCreated"
+      />
+    </el-scrollbar>
     <template #footer>
       <span class="dialog-footer">
         <el-button @click="visibleModel = false">取消</el-button>
@@ -23,6 +27,7 @@ import { computed } from 'vue'
 
 const props = defineProps<{
   modelValue: boolean
+  dictionaryName: string
   importText: string
 }>()
 

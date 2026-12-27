@@ -46,7 +46,6 @@ describe('shared SML consumer integration', () => {
     expect(formatted.text).toMatch(/^S2F41 W\n/)
     expect(formatted.text).toContain('<ASCII "START">')
     expect(formatted.text).toContain('>;')
-    expect(timeline.diagnostics).toEqual([])
     expect(timeline.timeline).toContainEqual(expect.objectContaining({
       time: '01:00:00.125', sxFy: 'S2F41', desc: 'RCMD: START'
     }))

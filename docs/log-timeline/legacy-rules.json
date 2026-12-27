@@ -1,0 +1,13 @@
+{
+  "ceidMatchMode": "S6F11",
+  "customCeidRule": { "s": 6, "f": 13, "keyPos": "[0][2]" },
+  "ceidRules": [
+    { "ceid": "1001", "desc": "LotStart", "color": "#10b981", "enabled": true },
+    { "ceid": "1002", "desc": "LotEnd", "color": "#ef4444", "enabled": true },
+    { "ceid": "9999", "desc": "Ignored", "color": "#6b7280", "enabled": false }
+  ],
+  "sxfyRules": [
+    { "id": "report", "s": 6, "f": 11, "desc": "EventReport", "color": "#3b82f6", "enabled": true },
+    { "id": "command", "s": 2, "f": 41, "keyPos": "[0][0]", "desc": "RCMD", "color": "#f97316", "enabled": true }
+  ]
+}

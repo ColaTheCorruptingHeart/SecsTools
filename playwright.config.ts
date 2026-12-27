@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test'
-import { latestRelease, RELEASE_ACKNOWLEDGEMENT_STORAGE_KEY } from './src/config/releaseNotes'
+import pkg from './package.json' with { type: 'json' }
+import { RELEASE_ACKNOWLEDGEMENT_STORAGE_KEY } from './src/config/releaseNotes'
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -19,7 +20,7 @@ export default defineConfig({
         {
           origin: 'http://127.0.0.1:63897',
           localStorage: [
-            { name: RELEASE_ACKNOWLEDGEMENT_STORAGE_KEY, value: latestRelease.version }
+            { name: RELEASE_ACKNOWLEDGEMENT_STORAGE_KEY, value: pkg.version }
           ]
         }
       ]
