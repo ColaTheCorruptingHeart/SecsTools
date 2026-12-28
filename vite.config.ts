@@ -25,7 +25,6 @@ export default defineConfig({
         plugin(),
         tailwindcss(),
         VitePWA({
-            registerType: 'autoUpdate',
             injectRegister: false,
             workbox: {
                 // Keep hashed static assets cached, but do not precache index.html.
@@ -33,12 +32,8 @@ export default defineConfig({
                 globPatterns: ['**/*.{js,css,ico,png,svg,json,txt,woff2}'],
                 cleanupOutdatedCaches: true,
                 navigateFallback: undefined,
-                navigateFallbackDenylist: [
-                    /^\/assets\//,
-                    /^\/registerSW\.js$/,
-                    /^\/sw\.js$/,
-                    /^\/workbox-.*\.js$/,
-                ],
+                skipWaiting: false,
+                clientsClaim: false,
             },
             manifest: {
                 name: 'SECS Tools',

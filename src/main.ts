@@ -5,14 +5,13 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
 import ElementPlus from 'element-plus'
-import { registerSW } from 'virtual:pwa-register'
 
-registerSW({
-  immediate: true,
-  onRegisterError(error) {
+// Let the browser activate the new worker after existing tabs close, without reloading editors.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(error => {
     console.error('Service worker registration failed:', error)
-  },
-})
+  })
+}
 
 const app = createApp(App)
 
