@@ -5,8 +5,70 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SECS Tools</title>
+    <!-- This must run before Vite's hashed entry, even when that file no longer exists. -->
+    <script>
+      (() => {
+        const retryKey = '__secs_retry'
+        const url = new URL(location.href)
+        const retried = url.searchParams.has(retryKey)
+        if (retried) {
+          url.searchParams.delete(retryKey)
+          history.replaceState(history.state, '', url)
+        }
+
+        const assets = 'script[type="module"][src^="/assets/"], link[rel="stylesheet"][href^="/assets/"]'
+        const rendered = () => !!document.querySelector('#app > *')
+        let checking = false
+
+        async function hasNewBuild() {
+          const response = await fetch('/', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+          if (!response.ok) return false
+          const latest = new DOMParser().parseFromString(await response.text(), 'text/html')
+          const paths = doc => Array.from(doc.querySelectorAll(assets), el => el.src || el.href)
+          const current = paths(document)
+          return paths(latest).some(path => !current.includes(path))
+        }
+
+        async function recover() {
+          if (checking) return
+          checking = true
+          if (document.readyState === 'loading') {
+            await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }))
+          }
+          const notice = document.getElementById('load-error')
+          notice.hidden = false
+          document.getElementById('retry-load').onclick = () => location.reload()
+          const dismiss = document.getElementById('dismiss-error')
+          dismiss.onclick = () => { notice.hidden = true }
+
+          // Only check for a new build on startup failure. Never reload an open workspace.
+          const changed = !retried && !rendered() && await hasNewBuild().catch(() => false)
+          if (changed && !rendered()) {
+            url.searchParams.set(retryKey, Date.now())
+            location.replace(url)
+            return
+          }
+          dismiss.hidden = !rendered()
+          notice.querySelector('span').textContent = rendered()
+            ? '部分资源加载失败。请先保存当前工作，再刷新页面。'
+            : 'SECS Tools 加载失败，请检查网络后重试。'
+          checking = false
+        }
+
+        window.addEventListener('error', event => {
+          if (event.target instanceof Element && event.target.matches(assets)) recover()
+        }, true)
+        window.addEventListener('vite:preloadError', recover)
+      })()
+    </script>
   </head>
   <body>
+    <aside id="load-error" role="alert" hidden
+      style="position:fixed;inset:16px 16px auto;z-index:10000;padding:16px;background:#fff7ed;color:#7c2d12;text-align:center">
+      <span>正在检查 SECS Tools 更新…</span>
+      <button id="retry-load" type="button" style="cursor:pointer;text-decoration:underline">重新加载</button>
+      <button id="dismiss-error" type="button" style="cursor:pointer;text-decoration:underline" hidden>稍后处理</button>
+    </aside>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
