@@ -2,6 +2,7 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { build, preview, type PreviewServer } from 'vite'
+import { flatTools } from '../../src/config/tools'
 
 // Only a production build has hashed entries, Vite preload events and a real service worker.
 let server: PreviewServer
@@ -23,11 +24,71 @@ test.beforeAll(async () => {
     else process.env.NODE_ENV = env
   }
   html = readFileSync(join(outDir, 'index.html'), 'utf8')
-  server = await preview({ ...config, preview: { host: '127.0.0.1', port: 0 } })
+  // SPA fallback would hide missing static entries for new tabs and page refreshes.
+  server = await preview({ ...config, appType: 'mpa', preview: { host: '127.0.0.1', port: 0 } })
   origin = new URL(server.resolvedUrls!.local[0]!).origin
 })
 
 test.afterAll(async () => { await server?.close() })
+
+test('serves every tool directly while missing assets still return 404', async ({ request }) => {
+  for (const path of ['/home', '/tools', ...flatTools.map(tool => tool.path)]) {
+    const response = await request.get(origin + path + '?source=sample', { maxRedirects: 0 })
+    expect(response.status(), path).toBe(200)
+    expect(await response.text(), path).toBe(html)
+  }
+  for (const path of ['/assets/expired.js', '/assets/expired.css', '/tools/unknown']) {
+    expect((await request.get(origin + path)).status(), path).toBe(404)
+  }
+})
+
+test('opens timeline messages in the formatter, builder and side-by-side diff', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(origin + '/tools/log-timeline-analyzer')
+  await page.getByRole('button', { name: '我知道了' }).click()
+  await page.locator('input[accept=".log,.txt"]').setInputFiles({
+    name: 'transfer.log',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(`01:00:00 SEND S2F41 W
+<L
+  <A 'LOT123'>
+  <L [0]>
+>.
+01:00:01 SEND S2F41 W
+<L
+  <A 'LOT456'>
+  <L [0]>
+>.`)
+  })
+  const selectAction = async (header: string, action: string) => {
+    await page.locator('.cm-line').filter({ hasText: header }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: action, exact: true }).click()
+  }
+
+  const formatterTab = page.waitForEvent('popup')
+  await selectAction('01:00:00 SEND', '发送至SML格式化')
+  const formatter = await formatterTab
+  await expect(formatter.locator('.cm-content')).toContainText('LOT123')
+  await expect(formatter).toHaveURL(origin + '/tools/secs-sml')
+  await formatter.close()
+
+  const builderTab = page.waitForEvent('popup')
+  await selectAction('01:00:00 SEND', '发送至SML构造器')
+  const builder = await builderTab
+  await expect(builder.getByTestId('sml-source-input')).toHaveValue(/LOT123/)
+  await expect(builder).toHaveURL(origin + '/tools/sml-builder')
+  await builder.close()
+
+  await selectAction('01:00:00 SEND', '记录至Diff-L')
+  await selectAction('01:00:01 SEND', '记录至Diff-R')
+  const diffTab = page.waitForEvent('popup')
+  await page.getByRole('button', { name: '通用差异对比', exact: true }).click()
+  const diff = await diffTab
+  await expect(diff.getByRole('heading', { name: '差异结果' })).toBeVisible()
+  await expect(diff).toHaveURL(origin + '/tools/general-diff-compare')
+  await diff.getByRole('button', { name: '重新输入' }).click()
+  await expect(diff.locator('.input-pane .cm-content')).toHaveText([/LOT123/, /LOT456/])
+})
 
 test('recovers a stale entry and keeps the tool URL, even without session storage', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(window, 'sessionStorage', {

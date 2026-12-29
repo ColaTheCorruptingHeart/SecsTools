@@ -152,7 +152,9 @@ npx playwright install chromium
 
 ## 部署
 
-`dist/` 可以部署到任意静态文件服务。项目使用 Vue Router 的 History 模式。Cloudflare Pages 使用 `public/_redirects` 将 `/home`、`/tools` 和 `/tools/*` 重写到 `index.html`，通过顶层 `404.html` 让缺失的脚本和样式返回 404。其他静态服务器也应仅对前端路由回退到首页。新增顶层路由时请同步更新重写规则。
+项目使用 Vue Router 的 History 模式。构建时会为 `/home`、`/tools` 和 `src/config/tools.ts` 中的每个工具生成独立的 HTML 入口，共用同一套脚本和样式。将完整的 `dist/` 部署到 Cloudflare Pages，即可直接打开或刷新工具地址。顶层 `404.html` 用于处理不存在的页面和静态资源。
+
+其他静态服务器需支持省略 `.html` 后缀，例如将 `/tools/secs-sml` 映射到 `/tools/secs-sml.html`，并保留查询参数。新增顶层路由时请同步更新 `vite.config.ts` 中的入口列表。
 
 若要启用完整的 PWA 安装与缓存能力，生产环境应通过 HTTPS 提供服务（`localhost` 除外）。建议让页面和 `/sw.js` 每次重新验证。Service Worker 只预缓存静态资源，更新会等旧版控制的标签页关闭后再接管。
 
