@@ -1,27 +1,24 @@
 ﻿<template>
   <div class="h-full flex flex-col gap-4" v-loading="loading" :element-loading-text="loadingText">
 
-    <div class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 min-h-0">
-      <div class="bg-surface rounded-xl border border-border shadow-sm flex flex-col h-full overflow-hidden">
-        <div class="bg-fill-light border-b border-border px-4 py-2 flex items-center justify-between gap-3 flex-wrap">
-          <span class="text-sm font-medium text-fg-regular">原始 SECS 日志</span>
-          <div class="flex items-center gap-2">
-            <el-segmented
-              v-model="parseMode"
-              :options="parseModeOptions"
-              size="small"
-              :disabled="loading"
-              data-testid="parse-mode"
-            />
-            <el-checkbox
-              v-model="showLengthIndicators"
-              :disabled="loading"
-              data-testid="show-length-indicators"
-            >显示长度标识</el-checkbox>
-            <el-button size="small" type="primary" class="!rounded-md shadow-sm" :loading="loading" :disabled="loading" @click="onFormat">格式化</el-button>
-            <el-button size="small" type="danger" plain class="!rounded-md" :disabled="loading" @click="onClear">清空</el-button>
-          </div>
-        </div>
+    <ToolColumns v-model:collapsed="sourceCollapsed" tool="secs-sml" left-label="原始 SECS 日志" :min-center="280">
+      <template #actions>
+        <el-segmented
+          v-model="parseMode"
+          :options="parseModeOptions"
+          size="small"
+          :disabled="loading"
+          data-testid="parse-mode"
+        />
+        <el-checkbox
+          v-model="showLengthIndicators"
+          :disabled="loading"
+          data-testid="show-length-indicators"
+        >显示长度标识</el-checkbox>
+        <el-button size="small" type="primary" class="!rounded-md shadow-sm" :loading="loading" :disabled="loading" @click="onFormat">格式化</el-button>
+        <el-button size="small" type="danger" plain class="!rounded-md" :disabled="loading" @click="onClear">清空</el-button>
+      </template>
+      <template #input>
         <div class="flex-1 overflow-hidden relative">
           <textarea
             ref="sourceTextareaRef"
@@ -32,10 +29,10 @@
             wrap="off"
           />
         </div>
-      </div>
+      </template>
 
       <div class="bg-surface rounded-xl border border-border shadow-sm flex flex-col h-full overflow-hidden">
-        <div class="bg-fill-light border-b border-border px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="bg-fill-light border-b border-border px-4 py-2 flex items-center justify-between gap-2 flex-wrap">
           <span class="text-sm font-medium text-fg-regular">格式化结果</span>
           <div class="flex items-center gap-2 flex-wrap sm:justify-end">
             <span v-if="selectedPath" class="text-xs text-fg-placeholder font-mono max-w-[200px] truncate" :title="selectedPath">
@@ -70,7 +67,7 @@
           </div>
         </div>
       </div>
-    </div>
+    </ToolColumns>
 
     <section
       v-if="diagnostics.length"
@@ -136,6 +133,7 @@ import { Codemirror } from 'vue-codemirror'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowDown, ArrowUp, CircleCloseFilled, SetUp, WarningFilled } from '@element-plus/icons-vue'
+import ToolColumns from '../../components/ToolColumns.vue'
 import { Compartment, EditorState } from '@codemirror/state'
 import { Decoration, EditorView, lineNumbers } from '@codemirror/view'
 import { consumeSecsSmlTransferText, discardSecsSmlTransferText, storeSecsSmlTransferText } from './secsSmlTransfer'
@@ -153,6 +151,7 @@ type FormatWorkerMessage =
   | { type: 'error'; message: string }
 
 const sourceTextareaRef = ref<HTMLTextAreaElement | null>(null)
+const sourceCollapsed = ref(false)
 const route = useRoute()
 const router = useRouter()
 const formattedText = ref('')
@@ -696,6 +695,7 @@ async function focusDiagnostic(diagnostic: SmlDiagnostic, index: number) {
   if (!textarea) return
 
   selectedDiagnosticIndex.value = index
+  sourceCollapsed.value = false
   diagnosticsOpen.value = true
   await nextTick()
   textarea.focus()

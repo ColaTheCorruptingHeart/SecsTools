@@ -76,7 +76,8 @@
 
       </header>
 
-      <div class="editor-layout flex-1 min-h-0 overflow-hidden">
+      <ToolColumns class="editor-layout" tool="sml-builder" left-label="可视化编辑区"
+        :min-left="320" :min-center="250" :right="{ label: '结构检查', min: 210, initial: 260 }">
         <div class="sml-canvas rounded-xl border border-border bg-surface shadow-sm" data-testid="sml-canvas" @dragover.prevent>
           <div class="sml-ruler" aria-hidden="true"></div>
 
@@ -341,7 +342,7 @@
             <span>2 spaces · SEMI E5</span>
           </footer>
         </aside>
-      </div>
+      </ToolColumns>
     </section>
 
     <Teleport to="body">
@@ -398,6 +399,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import ToolColumns from '../../components/ToolColumns.vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -1111,7 +1113,6 @@ onUnmounted(() => {
 .validation-summary--warning { border-color: var(--el-color-warning-light-5); color: var(--el-color-warning); background: var(--el-color-warning-light-9); }
 .validation-summary--error { border-color: var(--el-color-danger-light-5); color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
 
-.editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 0.48fr) 260px; gap: 8px; }
 .sml-canvas { position: relative; min-width: 0; overflow: auto; padding: 5px 0 18px; border-color: var(--el-border-color); background: var(--el-fill-color-extra-light); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .sml-ruler { position: absolute; inset: 0; pointer-events: none; background-image: linear-gradient(to right, transparent 0, transparent 61px, var(--el-border-color-lighter) 62px, transparent 63px); }
 .sml-line { position: relative; min-width: 760px; min-height: 27px; display: grid; grid-template-columns: 38px 23px minmax(400px, 1fr) minmax(120px, 200px) 24px; align-items: center; border-left: 2px solid transparent; color: var(--el-text-color-regular); }
@@ -1236,19 +1237,19 @@ button:not(.secs-context-menu__item):focus-visible,
 input:focus-visible,
 select:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
 
+.editor-layout.is-stacked { grid-auto-rows: minmax(280px, 1fr) 360px 260px; }
+.editor-layout.is-stacked .diagnostics-content { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px; }
+
 @media (max-width: 1279px) {
-  .editor-header { grid-template-columns: 1fr; }
+  .editor-header { grid-template-columns: minmax(0, 1fr); }
   .header-actions { justify-content: flex-start; }
-  .editor-layout { grid-template-columns: 1fr; overflow-y: auto; }
-  .source-panel { min-height: 360px; }
-  .diagnostics-panel { min-height: 260px; }
-  .diagnostics-content { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(220px, 1fr); gap: 16px; }
 }
 
 @media (max-width: 760px) {
-  .template-picker { width: 100%; }
-  .template-picker :deep(.el-select) { min-width: 0; flex: 1; }
-  .diagnostics-content { display: block; }
+  .template-picker { width: 100%; min-width: 0; }
+  .template-picker :deep(.el-select) { width: 0; min-width: 0; flex: 1; }
+  .header-actions :deep(.el-button + .el-button) { margin-left: 0; }
+  .source-panel header, .diagnostics-panel header { flex-wrap: wrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,15 +1,13 @@
 ﻿<template>
   <div class="h-full flex flex-col gap-4">
-    <div class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 h-0 min-h-[500px]">
-      <div class="bg-surface rounded-xl border border-border shadow-sm overflow-hidden flex flex-col h-full">
-        <div class="bg-fill-light border-b border-border px-4 py-2 flex items-center justify-between shrink-0">
-          <span class="text-sm font-medium text-fg-regular">原数据输入</span>
-          <div class="flex items-center gap-2">
-            <el-button size="small" type="primary" class="!rounded-md shadow-sm" @click="formatJson">格式化 (2空格)</el-button>
-            <el-button size="small" class="!rounded-md" @click="compressJson">压缩</el-button>
-            <el-button size="small" type="danger" plain class="!rounded-md" @click="clear">清空</el-button>
-          </div>
-        </div>
+    <ToolColumns tool="json" left-label="原数据输入">
+      <template #actions>
+        <el-button size="small" type="primary" class="!rounded-md shadow-sm" @click="formatJson">格式化 (2空格)</el-button>
+        <el-button size="small" class="!rounded-md" @click="compressJson">压缩</el-button>
+        <el-button size="small" class="!rounded-md" @click="convertQuotes">单引号转双引号</el-button>
+        <el-button size="small" type="danger" plain class="!rounded-md" @click="clear">清空</el-button>
+      </template>
+      <template #input>
         <el-input
           v-model="sourceJson"
           type="textarea"
@@ -17,12 +15,12 @@
           class="code-input flex-1 !border-0 flex"
           resize="none"
         />
-      </div>
+      </template>
 
       <div class="bg-surface rounded-xl border border-border shadow-sm overflow-hidden flex flex-col h-full">
-        <div class="bg-fill-light border-b border-border px-4 py-2 flex items-center justify-between shrink-0">
+        <div class="bg-fill-light border-b border-border px-4 py-2 flex items-center justify-between shrink-0 flex-wrap gap-2">
           <span class="text-sm font-medium text-fg-regular">处理结果</span>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
             <el-button
               v-if="resultJson && !hasError"
               size="small"
@@ -66,20 +64,22 @@
           </template>
         </div>
       </div>
-    </div>
+    </ToolColumns>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import ToolColumns from '../../components/ToolColumns.vue'
 import { DocumentCopy } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import VueJsonPretty from 'vue-json-pretty'
 import 'vue-json-pretty/lib/styles.css'
+import { convertJsonQuotes } from './jsonQuotes'
 
 const sourceJson = ref('')
 const resultJson = ref('')
-const resultObj = ref<any>(null)
+const resultObj = ref<string | number | boolean | unknown[] | Record<string, unknown> | null>(null)
 const errorMsg = ref('')
 const isCompressed = ref(false)
 const deep = ref(999)
@@ -118,13 +118,23 @@ const formatJson = () => {
   }
 }
 
-const formatJson4 = () => {
-  isCompressed.value = false
-  const obj = validateJson()
-  if (obj) {
-    resultJson.value = JSON.stringify(obj, null, 4)
-    ElMessage.success('格式化完成')
+const convertQuotes = () => {
+  if (!sourceJson.value.trim()) {
+    ElMessage.warning('请输入 JSON 数据')
+    return
   }
+  const converted = convertJsonQuotes(sourceJson.value)
+  if (converted === null) {
+    ElMessage.warning('引号未闭合，已保留原文')
+    return
+  }
+  if (converted === sourceJson.value) {
+    ElMessage.info('没有需要转换的单引号')
+    return
+  }
+  sourceJson.value = converted
+  resetResult()
+  ElMessage.success('已将单引号转换为双引号')
 }
 
 const compressJson = () => {
@@ -141,7 +151,7 @@ const copyResult = async () => {
   try {
     await navigator.clipboard.writeText(resultJson.value)
     ElMessage.success('已复制到剪贴板')
-  } catch (err) {
+  } catch {
     ElMessage.error('复制失败，请尝试手动复制')
   }
 }
@@ -150,12 +160,16 @@ const handleDeepChange = () => {
   // 触发重新渲染
 }
 
-const clear = () => {
-  sourceJson.value = ''
+const resetResult = () => {
   resultJson.value = ''
   resultObj.value = null
   errorMsg.value = ''
   isCompressed.value = false
+}
+
+const clear = () => {
+  sourceJson.value = ''
+  resetResult()
 }
 </script>
 
