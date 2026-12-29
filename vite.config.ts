@@ -4,6 +4,7 @@ import plugin from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { parseReleaseNotes } from './src/config/releaseNotes';
+import { flatTools } from './src/config/tools';
 
 const packageText = readFileSync(new URL('./package.json', import.meta.url), 'utf8').replace(/^\uFEFF/, '');
 const packageJson = JSON.parse(packageText) as { version: string };
@@ -24,6 +25,25 @@ export default defineConfig({
     plugins: [
         plugin(),
         tailwindcss(),
+        {
+            name: 'static-route-entries',
+            apply: 'build',
+            enforce: 'post',
+            generateBundle(_, bundle) {
+                // Cloudflare serves /tools/foo from /tools/foo.html. Keep the original
+                // address (including ?source=...) and let missing assets return 404.
+                const entry = bundle['index.html'];
+                if (entry?.type !== 'asset') return;
+                const routes = ['/home', '/tools', ...flatTools.map(tool => tool.path)];
+                for (const route of routes) {
+                    this.emitFile({
+                        type: 'asset',
+                        fileName: route.slice(1) + '.html',
+                        source: entry.source,
+                    });
+                }
+            },
+        },
         VitePWA({
             injectRegister: false,
             workbox: {
